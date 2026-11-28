@@ -342,10 +342,11 @@ export default function LandingOnboardingPage() {
               </button>
             </div>
 
-            {/* Spoken Language Switcher (Hindi & English Only) + PWA Install */}
+            {/* Spoken Language Switcher (Hinglish Default, Hindi, English) + PWA Install */}
             <div className="mt-6 flex flex-wrap items-center gap-2">
               {(
                 [
+                  { code: 'hinglish' as AppUiLanguage, label: 'Hinglish' },
                   { code: 'hindi' as AppUiLanguage, label: 'हिन्दी (Hindi)' },
                   { code: 'english' as AppUiLanguage, label: 'English' },
                 ]

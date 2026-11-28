@@ -1,10 +1,11 @@
 import type { SpokenLanguage } from '../types/platform';
 
-export type AppUiLanguage = 'hindi' | 'english';
+export type AppUiLanguage = 'hinglish' | 'hindi' | 'english';
 
 export function normalizeAppLanguage(lang: string | null | undefined): AppUiLanguage {
   if (lang === 'english') return 'english';
-  return 'hindi';
+  if (lang === 'hindi') return 'hindi';
+  return 'hinglish';
 }
 
 export interface UiStrings {
@@ -129,6 +130,7 @@ export interface UiStrings {
     aiResponseLanguage: string;
     speechVoiceLanguage: string;
     signLanguageStandard: string;
+    hinglishOption: string;
     hindiOption: string;
     englishOption: string;
     voiceSection: string;
@@ -358,6 +360,7 @@ const ENGLISH_STRINGS: UiStrings = {
     aiResponseLanguage: 'AI Response Language',
     speechVoiceLanguage: 'Speech & Voice Language',
     signLanguageStandard: 'Sign Language Standard',
+    hinglishOption: 'Hinglish',
     hindiOption: 'हिन्दी (Hindi)',
     englishOption: 'English',
     voiceSection: 'Voice & Hindi Speech Engine',
@@ -593,6 +596,7 @@ const HINDI_STRINGS: UiStrings = {
     aiResponseLanguage: 'AI उत्तर की भाषा',
     speechVoiceLanguage: 'बोलने और आवाज़ की भाषा',
     signLanguageStandard: 'साइन लैंग्वेज मानक',
+    hinglishOption: 'Hinglish',
     hindiOption: 'हिन्दी (Hindi)',
     englishOption: 'English',
     voiceSection: 'आवाज़ और हिंदी स्पीच इंजन',
@@ -691,7 +695,244 @@ const HINDI_STRINGS: UiStrings = {
   },
 };
 
+const HINGLISH_STRINGS: UiStrings = {
+  brandName: 'Accessibility Copilot',
+  skipToContent: 'Main content par jaayein',
+  nav: {
+    vision: 'Vision',
+    twoWay: 'Two-Way',
+    avatar: '3D Avatar',
+    reading: 'Reading',
+    speech: 'Speech',
+    settings: 'Settings',
+    voiceOn: 'Voice On',
+    muted: 'Muted',
+    muteSpeechAria: 'Auto voice band karein',
+    enableSpeechAria: 'Auto voice chalu karein',
+    openSettingsAria: 'Settings kholein',
+    languageGroupAria: 'App ki bhasha',
+  },
+  common: {
+    play: 'Play',
+    pause: 'Pause',
+    resume: 'Resume',
+    replay: 'Replay',
+    stop: 'Stop',
+    speak: 'Bolein',
+    speakNow: 'Abhi Bolein',
+    listen: 'Sunein',
+    listening: 'Sun raha hai...',
+    retry: 'Retry',
+    clear: 'Clear',
+    female: 'Female',
+    male: 'Male',
+    ready: 'Ready',
+    loadingVoice: 'Natural voice taiyaar ho rahi hai...',
+    speakingAloud: 'Bol kar sunaya ja raha hai',
+    speechPaused: 'Awaaz ruki hui hai',
+    finishedSpeaking: 'Bolna poora hua',
+    audioUnavailable: 'Audio uplabdh nahi hai',
+    audioReady: 'Audio ready hai',
+  },
+  landing: {
+    heroTitle: 'Sabhi ke liye aasaan aur smart accessibility.',
+    heroSubtitle:
+      'Dekhne, padhne, samajhne aur baat karne ke liye ek simple aur bharosemand saathi.',
+    getStarted: 'Shuru Karein',
+    openAiChat: 'AI Chat Kholein',
+    welcomeGuide: 'Welcome Guide',
+    listenReplay: 'Sunein / Replay',
+    stopAudio: 'Awaaz Rokein',
+    answerByVoice: 'Awaaz Se Chunein',
+    heard: 'Suna gaya',
+    chooseSupportTitle: 'Apni Accessibility Support Chunein',
+    chooseSupportSubtitle:
+      'Kisi bhi option par tap karein aur turant uska audio intro sunein.',
+    continueToAssistant: 'Aage Badhein',
+    continueSelected: (count) => `Aage Badhein (${count} Selected)`,
+    speakingIntro: 'Intro sunaya ja raha hai...',
+    selected: 'Selected',
+    tapToSelect: 'Select aur Sunne ke liye Tap karein',
+    openDirectTitle: 'Kisi bhi Module ko Seedhe Kholein',
+    openDirectSubtitle:
+      'Vision, Sign, Reading, Speech ya AI Chat par turant jaayein.',
+    launchVision: 'Vision AI Camera',
+    launchTwoWay: 'Two-Way Sign Bridge',
+    launchReading: 'Reading Assistant',
+    launchSpeech: 'Speech Assistance',
+    voiceRouteError:
+      'Awaaz se option automatically nahi chuna ja saka. Kripya neeche se chunein.',
+    statusReady: 'Sunne ke liye ready',
+    statusCompleted: 'Poora hua',
+    profileTitles: {
+      blind: 'Blind / Low Vision Support',
+      deaf: 'Deaf / Hard of Hearing',
+      dyslexia: 'Dyslexia / Padhne mein Madad',
+      speech: 'Speech Assistance',
+      multiple: 'Multiple Accessibility Needs',
+      other: 'Other Accessibility Settings',
+    },
+  },
+  twoWay: {
+    eyebrow: 'Two-Way Sign Communication Bridge',
+    title: 'Aamne-Saamne Sign aur Awaaz Samvaad',
+    subtitle:
+      '3D sign avatar ke liye bolein ya likhein, aur camera par sign dikha kar awaaz mein sunein.',
+    speakToSign: 'Bolein → 3D Sign',
+    personAToB: 'Person A se Person B',
+    cameraToVoice: 'Camera → Awaaz',
+    personBToA: 'Person B se Person A',
+    serverWarning:
+      'Custom sentence translation aur camera sign recognition ke liye server Gemini API key zaroori hai. Verified quick signs offline bhi turant chalte hain.',
+    translatingTo: (lang) => `${lang} mein translate ho raha hai...`,
+    speakInputPlaceholder: (lang) =>
+      `${lang} mein sign karne ke liye koi bhi sentence bolein ya likhein...`,
+    listeningPlaceholder: 'Aapki awaaz suni ja rahi hai...',
+    voiceUnavailableNote:
+      'Is browser mein voice input available nahi hai; neeche sentence type karein ya quick sign tap karein.',
+    quickSignsHeading: 'Instant verified signs · Turant chalane ke liye tap karein',
+    libraryTitle: (lang) => `Quick-Talk Verified ${lang} Library`,
+    verifyPhraseError:
+      'Is sentence ke liye verified sign sequence nahi mil saka. Kripya simple shabdon ka istemal karein.',
+    translationUnavailableError: 'Translation service abhi available nahi hai.',
+    loadingAvatar: '3D sign interpreter load ho raha hai...',
+    idleReady: 'Sign karne ke liye ready',
+  },
+  avatarStudio: {
+    eyebrow: '3D Sign Language Avatar Studio',
+    title: 'Articulated 3D Sign Interpreter',
+    subtitle:
+      'Female aur Male 3D sign avatars aur speed controls ke saath kisi bhi sentence ka practice ya translation karein.',
+    femaleAvatar: 'Female Avatar',
+    maleAvatar: 'Male Avatar',
+    translateHeading: (lang) => `Kisi bhi Speech ya Text ko ${lang} mein Badlein`,
+    translateSubtitle: (lang) =>
+      `Verified ${lang} gestures aur fingerspelling dekhne ke liye Hinglish, Hindi ya English mein bolein ya likhein.`,
+    inputPlaceholder: (lang) =>
+      `${lang} mein sign dekhne ke liye Hinglish, Hindi ya English mein sentence likhein ya bolein...`,
+    signSentence: 'Sign Sentence',
+    translating: 'Translate ho raha hai...',
+    quickStarters: 'Quick Sign Starters',
+    meaning: 'Arth',
+    grammar: 'Grammar',
+    noVerifiedSignsError:
+      'Is sentence ke liye koi verified sign map nahi ho saka. Simple rozmarra ke shabd use karein ya neeche se phrase chunein.',
+    translateError: 'Sentence ko sign sequence mein badalne mein samasya aayi.',
+    honestCoverageNote: 'Coverage note',
+    honestCoverageSuffix:
+      'verified 3D sign dictionary mein nahi hai (fake sign nahi banaye jaate).',
+  },
+  settings: {
+    title: 'Settings & Preferences',
+    subtitle:
+      'Hinglish, Hindi ya English bhasha, natural voice, dark mode, display aur device check set karein.',
+    resetPreferences: 'Preferences Reset Karein',
+    languageSection: 'Language Settings',
+    interfaceLanguage: 'Interface Language',
+    aiResponseLanguage: 'AI Response Language',
+    speechVoiceLanguage: 'Speech & Voice Language',
+    signLanguageStandard: 'Sign Language Standard',
+    hinglishOption: 'Hinglish',
+    hindiOption: 'हिन्दी (Hindi)',
+    englishOption: 'English',
+    voiceSection: 'Voice & Indian Speech Engine',
+    browserVoiceDetection: 'Browser Voice Detection',
+    nativeHindiReady: 'Native hi-IN Ready',
+    cloudHindiActive: 'Gemini Neural Hindi Active',
+    cloudHindiNote:
+      'Is device par native Hindi (hi-IN) browser voice nahi mili. Accessibility Copilot automatically natural Indian cloud speech use karta hai.',
+    autoSpeakResponses: 'AI Responses Auto-Speak Karein',
+    preferredBrowserVoice: 'Preferred Browser Voice',
+    autoBestVoice: 'Automatic Best Indian Hindi / English Voice',
+    speechSpeed: 'Speech Speed',
+    speechVolume: 'Speech Volume',
+    testVoice: 'Voice Test Karein',
+    testHindiVoice: 'Hindi (hi-IN) Test',
+    visualSection: 'Visual Accessibility & Appearance',
+    appearanceTheme: 'App Theme',
+    lightMode: 'Light Mode',
+    darkMode: 'Dark Mode',
+    highContrastMode: 'High-Contrast Mode',
+    reducedMotion: 'Reduced Motion',
+    globalTextSize: 'Text Size',
+    textNormal: 'Normal',
+    textLarge: 'Large',
+    textXlarge: 'Extra Large',
+    interfaceFont: 'Interface Font',
+    fontDefault: 'Default',
+    fontLexend: 'Lexend',
+    fontDyslexic: 'Wide Dyslexia',
+    readingTheme: 'Reading Theme',
+    warmCream: 'Warm Cream',
+    paleBlue: 'Pale Blue',
+    charcoalDark: 'Charcoal Dark',
+    cameraMicSection: 'Camera & Microphone Check',
+    camera: 'Camera',
+    microphone: 'Microphone',
+    testCamera: 'Camera Test Karein',
+    stopCamera: 'Camera Band Karein',
+    testMicrophone: 'Mic Test Karein',
+    stopMic: 'Mic Band Karein',
+    liveMicLevel: 'Live Microphone Level',
+    activeCamera: 'Active camera',
+    profilesPwaSection: 'Quick Profiles & App Install',
+    installApp: 'App Install Karein (PWA)',
+    installed: 'Installed',
+    standaloneDesc: 'Standalone app mode mein chal raha hai.',
+    installDesc: 'Quick offline access ke liye home screen par install karein.',
+    cameraFailError: 'Camera test fail ho gaya.',
+    micFailError: 'Microphone permission deny hui ya microphone detect nahi hua.',
+  },
+  vision: {
+    title: 'Vision AI Assistant',
+    subtitle:
+      'Aas-paas ke mahaul ko samjhein, likha hua text padhein aur rukawaton ki jankari sunein.',
+  },
+  reading: {
+    eyebrow: 'Reading Assistant · Dyslexia-Friendly Display',
+    title: 'Aaram Se Padhein aur Sunein',
+    subtitle:
+      'Text paste karein ya page scan karein, shabdon ko aasaan banayein aur highlight ke saath sunein.',
+    uploadFile: 'Text ya Image Upload Karein',
+    scanPage: 'Page Scan Karein (OCR)',
+    closeScanner: 'Scanner Band Karein',
+    pasteHeading: 'Padhne ke liye Text Likhein ya Paste Karein',
+    readAloud: 'Padh kar Sunaayein',
+    repeat: 'Dobara Sunein',
+    simplifyEasy: 'Aasaan Karein (Easy)',
+    simplifyMedium: 'Saral Karein (Medium)',
+    summarizePoints: 'Summary (5 Points)',
+    showOriginal: 'Original Text Dikhaayein',
+  },
+  speech: {
+    title: 'Speech Assistance',
+    subtitle:
+      'Hinglish, Hindi ya English mein koi bhi message likhein ya quick phrase tap karke bulwayein.',
+    composerLabel: 'Aap kya kehna chahte hain?',
+    composerPlaceholder:
+      'Apna sentence Hinglish, Hindi ya English mein likhein (e.g., Namaste, mujhe madad chahiye)...',
+    speakAloud: 'Bol kar Sunaayein',
+    repeat: 'Dobara Bolein',
+    quickBoardTitle: 'Quick Communication Board',
+    saveCustomTitle: 'Custom Phrase Save Karein',
+    categoryLabel: 'Category',
+    addToBoard: 'Board mein Jodein',
+    voiceSettingsTitle: 'Voice Settings',
+    speechLanguageLabel: 'Speech Language',
+  },
+  chat: {
+    title: 'AI Accessibility Chatbot',
+    subtitle:
+      'Hinglish, Hindi ya English mein koi bhi sawaal poochein aur jawab awaaz mein sunein.',
+    webSearchOn: 'Web Search On',
+    webSearchOff: 'Web Search Off',
+    newChat: 'New Chat',
+    conversations: 'Conversations',
+  },
+};
+
 export const UI_TRANSLATIONS: Record<AppUiLanguage, UiStrings> = {
+  hinglish: HINGLISH_STRINGS,
   hindi: HINDI_STRINGS,
   english: ENGLISH_STRINGS,
 };

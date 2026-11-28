@@ -400,10 +400,11 @@ export default function SpeechAssistancePage() {
 
             <div>
               <p className="text-xs font-semibold text-white/75 mb-1.5">{t.speech.speechLanguageLabel}</p>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { code: 'hindi' as AppUiLanguage, label: t.settings.hindiOption },
+                    { code: 'hinglish' as AppUiLanguage, label: t.settings.hinglishOption },
+                    { code: 'hindi' as AppUiLanguage, label: 'हिन्दी' },
                     { code: 'english' as AppUiLanguage, label: t.settings.englishOption },
                   ]
                 ).map((lang) => (

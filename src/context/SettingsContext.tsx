@@ -15,8 +15,8 @@ import type {
 } from '../types/platform';
 import { normalizeAppLanguage } from '../i18n/translations';
 
-const STORAGE_KEY = 'accessibility_copilot_settings_v4';
-const LEGACY_STORAGE_KEY = 'accessibility_copilot_settings_v3';
+const STORAGE_KEY = 'accessibility_copilot_settings_v5';
+const LEGACY_STORAGE_KEY = 'accessibility_copilot_settings_v4';
 
 export const DEFAULT_READING_PREFS: ReadingPreferences = {
   fontFamily: 'lexend',
@@ -31,9 +31,9 @@ export const DEFAULT_READING_PREFS: ReadingPreferences = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  appLanguage: 'hindi',
-  aiLanguage: 'hindi',
-  speechLanguage: 'hindi',
+  appLanguage: 'hinglish',
+  aiLanguage: 'hinglish',
+  speechLanguage: 'hinglish',
   signLanguage: 'ISL',
   avatarAppearance: 'female',
   themeMode: 'light',
@@ -59,26 +59,47 @@ function normalizeThemeMode(raw: unknown): ThemeMode {
 function loadInitialSettings(): AppSettings {
   if (typeof window === 'undefined') return DEFAULT_SETTINGS;
   try {
-    const raw =
-      window.localStorage.getItem(STORAGE_KEY) ??
-      window.localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    const currentRaw = window.localStorage.getItem(STORAGE_KEY);
+    if (currentRaw) {
+      const parsed = JSON.parse(currentRaw) as Partial<AppSettings>;
+      return {
+        ...DEFAULT_SETTINGS,
+        ...parsed,
+        appLanguage: normalizeAppLanguage(parsed.appLanguage),
+        aiLanguage: normalizeAppLanguage(parsed.aiLanguage),
+        speechLanguage: normalizeAppLanguage(parsed.speechLanguage),
+        themeMode: normalizeThemeMode(parsed.themeMode),
+        selectedProfiles: Array.isArray(parsed.selectedProfiles)
+          ? parsed.selectedProfiles
+          : parsed.selectedProfile
+            ? [parsed.selectedProfile]
+            : [],
+        reading: {
+          ...DEFAULT_READING_PREFS,
+          ...(parsed.reading ?? {}),
+        },
+      };
+    }
+
+    const legacyRaw = window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!legacyRaw) return DEFAULT_SETTINGS;
+    const legacy = JSON.parse(legacyRaw) as Partial<AppSettings>;
     return {
       ...DEFAULT_SETTINGS,
-      ...parsed,
-      appLanguage: normalizeAppLanguage(parsed.appLanguage),
-      aiLanguage: normalizeAppLanguage(parsed.aiLanguage),
-      speechLanguage: normalizeAppLanguage(parsed.speechLanguage),
-      themeMode: normalizeThemeMode(parsed.themeMode),
-      selectedProfiles: Array.isArray(parsed.selectedProfiles)
-        ? parsed.selectedProfiles
-        : parsed.selectedProfile
-          ? [parsed.selectedProfile]
+      ...legacy,
+      // Apply the new Hinglish default on migration while preserving theme, sign language & other prefs
+      appLanguage: 'hinglish',
+      aiLanguage: 'hinglish',
+      speechLanguage: 'hinglish',
+      themeMode: normalizeThemeMode(legacy.themeMode),
+      selectedProfiles: Array.isArray(legacy.selectedProfiles)
+        ? legacy.selectedProfiles
+        : legacy.selectedProfile
+          ? [legacy.selectedProfile]
           : [],
       reading: {
         ...DEFAULT_READING_PREFS,
-        ...(parsed.reading ?? {}),
+        ...(legacy.reading ?? {}),
       },
     };
   } catch {
@@ -112,7 +133,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     const root = document.documentElement;
     root.setAttribute('data-theme', settings.themeMode);
     root.classList.toggle('dark', settings.themeMode === 'dark');
-    root.lang = settings.appLanguage === 'english' ? 'en' : 'hi';
+    root.lang =
+      settings.appLanguage === 'english'
+        ? 'en'
+        : settings.appLanguage === 'hindi'
+          ? 'hi'
+          : 'hi-Latn';
     root.setAttribute('data-high-contrast', String(settings.highContrast));
     root.setAttribute('data-reduced-motion', String(settings.reducedMotion));
     root.setAttribute('data-font-mode', settings.fontPreference);

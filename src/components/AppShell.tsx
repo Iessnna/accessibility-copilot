@@ -16,6 +16,7 @@ import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
 import { getUiStrings, normalizeAppLanguage, type AppUiLanguage } from '../i18n/translations';
 
 const LANGUAGE_OPTIONS: Array<{ code: AppUiLanguage; label: string }> = [
+  { code: 'hinglish', label: 'Hinglish' },
   { code: 'hindi', label: 'हिन्दी' },
   { code: 'english', label: 'EN' },
 ];

@@ -333,32 +333,36 @@ test('Gemini grounding metadata extractor deduplicates verified HTTP sources and
   assert.equal(empty.searchQueries.length, 0);
 });
 
-test('App language defaults to Hindi, migrates legacy Hinglish to Hindi, and supports English', () => {
-  assert.equal(normalizeAppLanguage(undefined), 'hindi');
-  assert.equal(normalizeAppLanguage(null), 'hindi');
-  assert.equal(normalizeAppLanguage(''), 'hindi');
-  assert.equal(normalizeAppLanguage('hinglish'), 'hindi');
+test('App language defaults to Hinglish and supports Hindi and English with full translation parity', () => {
+  assert.equal(normalizeAppLanguage(undefined), 'hinglish');
+  assert.equal(normalizeAppLanguage(null), 'hinglish');
+  assert.equal(normalizeAppLanguage(''), 'hinglish');
+  assert.equal(normalizeAppLanguage('hinglish'), 'hinglish');
   assert.equal(normalizeAppLanguage('hindi'), 'hindi');
   assert.equal(normalizeAppLanguage('english'), 'english');
 
+  const hl = getUiStrings('hinglish');
   const hi = getUiStrings('hindi');
   const en = getUiStrings('english');
-  const legacy = getUiStrings('hinglish');
 
-  assert.equal(legacy.nav.vision, hi.nav.vision);
-  assert.notEqual(hi.nav.vision, en.nav.vision);
-  assert.deepEqual(
-    Object.keys(UI_TRANSLATIONS.hindi).sort(),
-    Object.keys(UI_TRANSLATIONS.english).sort()
-  );
-  assert.deepEqual(
-    Object.keys(UI_TRANSLATIONS.hindi.nav).sort(),
-    Object.keys(UI_TRANSLATIONS.english.nav).sort()
-  );
-  assert.deepEqual(
-    Object.keys(UI_TRANSLATIONS.hindi.settings).sort(),
-    Object.keys(UI_TRANSLATIONS.english.settings).sort()
-  );
-  assert.ok(hi.settings.darkMode.length > 0 && en.settings.darkMode.length > 0);
+  assert.equal(getUiStrings(undefined).landing.heroTitle, hl.landing.heroTitle);
+  assert.notEqual(hl.landing.heroTitle, hi.landing.heroTitle);
+  assert.notEqual(hl.landing.heroTitle, en.landing.heroTitle);
+
+  for (const lang of ['hindi', 'english'] as const) {
+    assert.deepEqual(
+      Object.keys(UI_TRANSLATIONS.hinglish).sort(),
+      Object.keys(UI_TRANSLATIONS[lang]).sort()
+    );
+    assert.deepEqual(
+      Object.keys(UI_TRANSLATIONS.hinglish.nav).sort(),
+      Object.keys(UI_TRANSLATIONS[lang].nav).sort()
+    );
+    assert.deepEqual(
+      Object.keys(UI_TRANSLATIONS.hinglish.settings).sort(),
+      Object.keys(UI_TRANSLATIONS[lang].settings).sort()
+    );
+  }
+  assert.ok(hl.settings.hinglishOption === 'Hinglish');
 });
 

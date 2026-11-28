@@ -196,9 +196,10 @@ export default function SettingsPage() {
             return (
               <div key={field.key}>
                 <p className="text-xs font-semibold text-[#777D87] mb-1.5">{field.label}</p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   {(
                     [
+                      { code: 'hinglish' as AppUiLanguage, label: t.settings.hinglishOption },
                       { code: 'hindi' as AppUiLanguage, label: t.settings.hindiOption },
                       { code: 'english' as AppUiLanguage, label: t.settings.englishOption },
                     ]

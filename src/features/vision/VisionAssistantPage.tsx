@@ -674,7 +674,12 @@ export default function VisionAssistantPage() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
-            {t.nav.vision} · {settings.appLanguage === 'english' ? 'English' : 'हिन्दी'}
+            {t.nav.vision} ·{' '}
+            {settings.appLanguage === 'english'
+              ? 'English'
+              : settings.appLanguage === 'hindi'
+                ? 'हिन्दी'
+                : 'Hinglish'}
           </p>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
             {t.vision.title}
@@ -773,8 +778,10 @@ export default function VisionAssistantPage() {
                 <p className="mt-4 font-display text-xl font-bold">Activate AI Camera</p>
                 <p className="mt-1 max-w-sm text-sm text-white/75">
                   {settings.appLanguage === 'english'
-                    ? 'Detects objects locally and describes your surroundings aloud in clear Hindi or English.'
-                    : 'आसपास की वस्तुओं की पहचान करता है और स्पष्ट हिंदी या अंग्रेज़ी में बोलकर बताता है।'}
+                    ? 'Detects objects locally and describes your surroundings aloud in clear Hinglish, Hindi, or English.'
+                    : settings.appLanguage === 'hindi'
+                      ? 'आसपास की वस्तुओं की पहचान करता है और स्पष्ट हिंग्लिश, हिंदी या अंग्रेज़ी में बोलकर बताता है।'
+                      : 'Aas-paas ki cheezon ko detect karta hai aur clear Hinglish, Hindi ya English mein bol kar batata hai.'}
                 </p>
                 <label className="btn-ac btn-ac-dark-outline btn-ac-sm mt-5 cursor-pointer px-4 text-xs">
                   <Upload className="h-4 w-4 text-[#24B32B]" aria-hidden="true" />
