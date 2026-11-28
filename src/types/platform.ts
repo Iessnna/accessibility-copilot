@@ -10,6 +10,8 @@ export type AccessibilityProfile =
   | 'multiple'
   | 'other';
 
+export type ThemeMode = 'light' | 'dark';
+
 export type AvatarAppearance = 'female' | 'male';
 
 export type ReadingTheme = 'warm-cream' | 'pale-blue' | 'dark-mode';
@@ -36,6 +38,7 @@ export interface AppSettings {
   speechLanguage: SpokenLanguage;
   signLanguage: SignLanguageCode;
   avatarAppearance: AvatarAppearance;
+  themeMode: ThemeMode;
   voiceURI: string;
   speechRate: number; // 0.6..1.6
   speechVolume: number; // 0.2..1.0

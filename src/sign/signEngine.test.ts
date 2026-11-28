@@ -6,9 +6,11 @@ import {
   auditDictionaryIntegrity,
   compileSignSequence,
   evaluateRecognitionResult,
+  getRestPose,
   MIN_RECOGNITION_CONFIDENCE,
   QUICK_VISUAL_PHRASES,
   sampleSequenceAtTime,
+  TRANSITION_TAIL_SECONDS,
 } from './signEngine';
 
 import {
@@ -116,7 +118,21 @@ test('sampleSequenceAtTime smoothly interpolates arms, fingers, and non-manual f
   assert.ok(midSecond.face.browFurrow > 0.5);
 
   const atEnd = sampleSequenceAtTime(compiled, compiled.totalDuration);
+  const rest = getRestPose();
   assert.equal(atEnd.activeIndex, -1);
+  assert.equal(atEnd.activeGloss, null);
+  assert.deepEqual(atEnd, rest);
+
+  // Overshooting totalDuration also clamps cleanly to neutral idle rest pose
+  const afterEnd = sampleSequenceAtTime(compiled, compiled.totalDuration + 2.5);
+  assert.deepEqual(afterEnd, rest);
+
+  // Return-to-rest tail smoothly blends back to neutral over TRANSITION_TAIL_SECONDS
+  assert.ok(TRANSITION_TAIL_SECONDS >= 0.35);
+  const lastEnd = compiled.items[compiled.items.length - 1].endTime;
+  const midTail = sampleSequenceAtTime(compiled, lastEnd + TRANSITION_TAIL_SECONDS * 0.5);
+  assert.equal(midTail.activeIndex, -1);
+  assert.equal(midTail.activeGloss, null);
 });
 
 test('evaluateRecognitionResult rejects low-confidence or empty translations honestly', () => {

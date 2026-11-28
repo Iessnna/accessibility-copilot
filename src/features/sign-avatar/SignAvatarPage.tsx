@@ -19,6 +19,7 @@ import ISLPhraseLibrary from '../../components/ISLPhraseLibrary';
 import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
+import { getUiStrings } from '../../i18n/translations';
 import { translateSentenceToVerifiedSign } from '../../services/signBridgeService';
 import {
   isSpeechRecognitionSupported,
@@ -43,6 +44,7 @@ export default function SignAvatarPage() {
   const { settings, updateSettings } = useSettings();
   const speech = useSpeechSynthesis();
   const signLanguage = settings.signLanguage;
+  const t = getUiStrings(settings.appLanguage);
 
   const [inputText, setInputText] = useState('');
   const [isListening, setIsListening] = useState(false);
@@ -63,7 +65,8 @@ export default function SignAvatarPage() {
   );
   const [status, setStatus] = useState<PlaybackStatus>('idle');
   const [playbackTime, setPlaybackTime] = useState(0);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [playbackRunId, setPlaybackRunId] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [speed, setSpeed] = useState(1);
   const [activePhraseId, setActivePhraseId] = useState<string | null>(CURATED_SIGN_PHRASES[3].id);
 
@@ -96,9 +99,7 @@ export default function SignAvatarPage() {
     try {
       const result = await translateSentenceToVerifiedSign(clean, signLanguage);
       if (result.sequence.items.length === 0) {
-        setErrorMsg(
-          'No verified signs could be mapped for this phrasing. Try simpler everyday words or pick a verified phrase.'
-        );
+        setErrorMsg(t.avatarStudio.noVerifiedSignsError);
         return;
       }
       setSequence(result.sequence);
@@ -107,9 +108,10 @@ export default function SignAvatarPage() {
       setActivePhraseId(null);
       setPlaybackTime(0);
       setActiveIndex(0);
+      setPlaybackRunId((n) => n + 1);
       setStatus('playing');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to translate text into sign sequence.');
+      setErrorMsg(err instanceof Error ? err.message : t.avatarStudio.translateError);
     } finally {
       setIsTranslating(false);
     }
@@ -128,6 +130,7 @@ export default function SignAvatarPage() {
     setActivePhraseId(phrase.id);
     setPlaybackTime(0);
     setActiveIndex(0);
+    setPlaybackRunId((n) => n + 1);
     setStatus('playing');
     setErrorMsg(null);
   };
@@ -170,13 +173,13 @@ export default function SignAvatarPage() {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
-            3D Sign Language Avatar Studio
+            {t.avatarStudio.eyebrow}
           </p>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
-            Articulated 3D Sign Interpreter
+            {t.avatarStudio.title}
           </h1>
           <p className="mt-1 text-sm text-[#777D87]">
-            Practice or translate any sentence with distinct male and female 3D sign avatars and speed controls.
+            {t.avatarStudio.subtitle}
           </p>
         </div>
 
@@ -190,15 +193,16 @@ export default function SignAvatarPage() {
               <button
                 key={app}
                 type="button"
+                data-testid={`studio-gender-${app}`}
                 onClick={() => updateSettings({ avatarAppearance: app })}
                 aria-pressed={settings.avatarAppearance === app}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors cursor-pointer ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   settings.avatarAppearance === app
                     ? 'bg-[#24B32B] text-white'
                     : 'text-[#777D87] hover:text-[#24262B]'
                 }`}
               >
-                {app} Avatar
+                {app === 'female' ? t.avatarStudio.femaleAvatar : t.avatarStudio.maleAvatar}
               </button>
             ))}
           </div>
@@ -244,7 +248,7 @@ export default function SignAvatarPage() {
             <Suspense
               fallback={
                 <div className="flex h-full items-center justify-center text-sm text-white/75">
-                  Loading 3D sign interpreter...
+                  {t.twoWay.loadingAvatar}
                 </div>
               }
             >
@@ -252,15 +256,20 @@ export default function SignAvatarPage() {
                 sequence={sequence}
                 status={status}
                 playbackTime={playbackTime}
+                playbackRunId={playbackRunId}
                 speed={speed}
                 cameraPreset={cameraPreset}
                 isFullScreen={isFullScreen}
                 appearance={settings.avatarAppearance}
-                onTimeUpdate={(t, _gloss, idx) => {
-                  setPlaybackTime(t);
-                  if (idx >= 0) setActiveIndex(idx);
+                onTimeUpdate={(tSec, _gloss, idx) => {
+                  setPlaybackTime(tSec);
+                  setActiveIndex(idx);
                 }}
-                onPlaybackComplete={() => setStatus('completed')}
+                onPlaybackComplete={() => {
+                  setStatus('idle');
+                  setPlaybackTime(0);
+                  setActiveIndex(-1);
+                }}
               />
             </Suspense>
 
@@ -268,12 +277,14 @@ export default function SignAvatarPage() {
             <div className="absolute left-3.5 top-3.5 max-w-[72%] rounded-xl bg-[#292B31]/90 border border-white/10 px-3.5 py-2 text-white">
               <p className="font-mono text-xs font-semibold text-[#24B32B]">
                 {isTranslating
-                  ? `Translating to ${signLanguage}...`
-                  : activeItem
-                    ? `${activeItem.gloss} · ${activeItem.label}`
-                    : sequence.originalText}
+                  ? t.twoWay.translatingTo(signLanguage)
+                  : status === 'idle'
+                    ? sequence.originalText
+                    : activeItem
+                      ? `${activeItem.gloss} · ${activeItem.label}`
+                      : sequence.originalText}
               </p>
-              {activeItem && !isTranslating && (
+              {activeItem && !isTranslating && status !== 'idle' && (
                 <p className="mt-0.5 text-[11px] text-white/75 line-clamp-2">
                   {activeItem.entry.description}
                 </p>
@@ -342,26 +353,33 @@ export default function SignAvatarPage() {
                 {status === 'playing' ? (
                   <button
                     type="button"
+                    data-testid="studio-pause-btn"
                     onClick={() => setStatus('paused')}
                     className="btn-ac btn-ac-dark-outline btn-ac-sm px-4 text-xs"
                   >
                     <Pause className="h-4 w-4" />
-                    <span>Pause</span>
+                    <span>{t.common.pause}</span>
                   </button>
                 ) : (
                   <button
                     type="button"
+                    data-testid="studio-play-btn"
                     onClick={() => {
-                      if (status === 'completed' || playbackTime >= sequence.totalDuration - 0.05) {
+                      if (
+                        status === 'idle' ||
+                        status === 'completed' ||
+                        playbackTime >= sequence.totalDuration - 0.05
+                      ) {
                         setPlaybackTime(0);
                         setActiveIndex(0);
+                        setPlaybackRunId((n) => n + 1);
                       }
                       setStatus('playing');
                     }}
                     className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
                   >
                     <Play className="h-4 w-4" />
-                    <span>{status === 'paused' ? 'Resume' : 'Play'}</span>
+                    <span>{status === 'paused' ? t.common.resume : t.common.play}</span>
                   </button>
                 )}
 
@@ -377,12 +395,15 @@ export default function SignAvatarPage() {
 
                 <button
                   type="button"
+                  data-testid="studio-replay-btn"
                   onClick={() => {
                     setPlaybackTime(0);
                     setActiveIndex(0);
+                    setPlaybackRunId((n) => n + 1);
                     setStatus('playing');
                   }}
                   aria-label="Replay sequence"
+                  title={t.common.replay}
                   className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <RotateCcw className="h-4 w-4" />
@@ -390,12 +411,15 @@ export default function SignAvatarPage() {
 
                 <button
                   type="button"
+                  data-testid="studio-stop-btn"
                   onClick={() => {
                     setStatus('idle');
                     setPlaybackTime(0);
-                    setActiveIndex(0);
+                    setActiveIndex(-1);
+                    setPlaybackRunId((n) => n + 1);
                   }}
                   aria-label="Stop signing"
+                  title={t.common.stop}
                   className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <Square className="h-4 w-4" />
@@ -413,7 +437,7 @@ export default function SignAvatarPage() {
                     className="btn-ac btn-ac-dark-outline btn-ac-sm px-3 text-xs"
                   >
                     <Volume2 className="h-3.5 w-3.5 text-[#24B32B]" />
-                    <span>Speak</span>
+                    <span>{t.common.speak}</span>
                   </button>
                 )}
               </div>
@@ -464,18 +488,18 @@ export default function SignAvatarPage() {
 
             {semanticSummary && (
               <p className="text-xs text-white/90">
-                <strong className="text-[#24B32B]">Meaning:</strong> {semanticSummary}
+                <strong className="text-[#24B32B]">{t.avatarStudio.meaning}:</strong> {semanticSummary}
               </p>
             )}
             {sequence.grammarNote && (
               <p className="text-xs text-white/75">
-                <strong className="text-white">{signLanguage} Grammar:</strong> {sequence.grammarNote}
+                <strong className="text-white">{signLanguage} {t.avatarStudio.grammar}:</strong> {sequence.grammarNote}
               </p>
             )}
             {(unsupportedConcepts.length > 0 || sequence.unmappedTokens.length > 0) && (
               <p className="rounded-xl bg-[#383B43] px-3.5 py-2 text-xs text-white/85">
-                <strong className="text-[#24B32B]">Honest coverage note:</strong>{' '}
-                {Array.from(new Set([...unsupportedConcepts, ...sequence.unmappedTokens])).join(', ')} — not in the verified 3D sign dictionary (never fabricated).
+                <strong className="text-[#24B32B]">{t.avatarStudio.honestCoverageNote}:</strong>{' '}
+                {Array.from(new Set([...unsupportedConcepts, ...sequence.unmappedTokens])).join(', ')} — {t.avatarStudio.honestCoverageSuffix}
               </p>
             )}
           </div>
@@ -487,10 +511,10 @@ export default function SignAvatarPage() {
 
           <div className="ac-card p-5 space-y-3.5">
             <h2 className="font-display text-lg font-bold text-[#24262B]">
-              Translate Any Speech or Text to {signLanguage}
+              {t.avatarStudio.translateHeading(signLanguage)}
             </h2>
             <p className="text-xs leading-relaxed text-[#777D87]">
-              Type or speak any sentence in English, Hindi, or Hinglish to animate verified {signLanguage} gestures and fingerspelling.
+              {t.avatarStudio.translateSubtitle(signLanguage)}
             </p>
 
             <form
@@ -508,7 +532,7 @@ export default function SignAvatarPage() {
                 rows={3}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder={`Speak or type any sentence in English, Hindi, or Hinglish to sign in ${signLanguage}...`}
+                placeholder={t.avatarStudio.inputPlaceholder(signLanguage)}
                 className="w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5 text-sm text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:outline-none transition-colors"
               />
 
@@ -528,7 +552,7 @@ export default function SignAvatarPage() {
                   }`}
                 >
                   {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#168C24]" />}
-                  <span>{isListening ? 'Listening...' : 'Speak'}</span>
+                  <span>{isListening ? t.common.listening : t.common.speak}</span>
                 </button>
 
                 <button
@@ -537,7 +561,7 @@ export default function SignAvatarPage() {
                   className="btn-ac btn-ac-primary flex-1 px-4 text-sm"
                 >
                   <Send className="h-4 w-4" />
-                  <span>{isTranslating ? 'Translating...' : 'Sign Sentence'}</span>
+                  <span>{isTranslating ? t.avatarStudio.translating : t.avatarStudio.signSentence}</span>
                 </button>
               </div>
             </form>
@@ -545,7 +569,7 @@ export default function SignAvatarPage() {
 
           <div className="ac-card p-5">
             <h3 className="font-display text-sm font-bold text-[#24262B] mb-3">
-              Quick Sign Starters
+              {t.avatarStudio.quickStarters}
             </h3>
             <div className="grid grid-cols-2 gap-2">
               {CURATED_SIGN_PHRASES.slice(0, 8).map((phrase) => (
@@ -565,6 +589,7 @@ export default function SignAvatarPage() {
                     setActivePhraseId(phrase.id);
                     setPlaybackTime(0);
                     setActiveIndex(0);
+                    setPlaybackRunId((n) => n + 1);
                     setStatus('playing');
                     setErrorMsg(null);
                   }}

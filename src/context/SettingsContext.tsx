@@ -11,9 +11,12 @@ import type {
   AccessibilityProfile,
   AppSettings,
   ReadingPreferences,
+  ThemeMode,
 } from '../types/platform';
+import { normalizeAppLanguage } from '../i18n/translations';
 
-const STORAGE_KEY = 'accessibility_copilot_settings_v3';
+const STORAGE_KEY = 'accessibility_copilot_settings_v4';
+const LEGACY_STORAGE_KEY = 'accessibility_copilot_settings_v3';
 
 export const DEFAULT_READING_PREFS: ReadingPreferences = {
   fontFamily: 'lexend',
@@ -28,11 +31,12 @@ export const DEFAULT_READING_PREFS: ReadingPreferences = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  appLanguage: 'hinglish',
-  aiLanguage: 'hinglish',
-  speechLanguage: 'hinglish',
+  appLanguage: 'hindi',
+  aiLanguage: 'hindi',
+  speechLanguage: 'hindi',
   signLanguage: 'ISL',
   avatarAppearance: 'female',
+  themeMode: 'light',
   voiceURI: '',
   speechRate: 0.95,
   speechVolume: 1.0,
@@ -48,15 +52,25 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reading: DEFAULT_READING_PREFS,
 };
 
+function normalizeThemeMode(raw: unknown): ThemeMode {
+  return raw === 'dark' ? 'dark' : 'light';
+}
+
 function loadInitialSettings(): AppSettings {
   if (typeof window === 'undefined') return DEFAULT_SETTINGS;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      appLanguage: normalizeAppLanguage(parsed.appLanguage),
+      aiLanguage: normalizeAppLanguage(parsed.aiLanguage),
+      speechLanguage: normalizeAppLanguage(parsed.speechLanguage),
+      themeMode: normalizeThemeMode(parsed.themeMode),
       selectedProfiles: Array.isArray(parsed.selectedProfiles)
         ? parsed.selectedProfiles
         : parsed.selectedProfile
@@ -96,6 +110,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.setAttribute('data-theme', settings.themeMode);
+    root.classList.toggle('dark', settings.themeMode === 'dark');
+    root.lang = settings.appLanguage === 'english' ? 'en' : 'hi';
     root.setAttribute('data-high-contrast', String(settings.highContrast));
     root.setAttribute('data-reduced-motion', String(settings.reducedMotion));
     root.setAttribute('data-font-mode', settings.fontPreference);
@@ -116,6 +133,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           : '1.5';
     document.body.style.lineHeight = lh;
   }, [
+    settings.themeMode,
+    settings.appLanguage,
     settings.highContrast,
     settings.reducedMotion,
     settings.fontPreference,
@@ -124,7 +143,22 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   ]);
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((prev) => ({ ...prev, ...patch }));
+    setSettings((prev) => ({
+      ...prev,
+      ...patch,
+      ...(patch.appLanguage !== undefined
+        ? { appLanguage: normalizeAppLanguage(patch.appLanguage) }
+        : {}),
+      ...(patch.aiLanguage !== undefined
+        ? { aiLanguage: normalizeAppLanguage(patch.aiLanguage) }
+        : {}),
+      ...(patch.speechLanguage !== undefined
+        ? { speechLanguage: normalizeAppLanguage(patch.speechLanguage) }
+        : {}),
+      ...(patch.themeMode !== undefined
+        ? { themeMode: normalizeThemeMode(patch.themeMode) }
+        : {}),
+    }));
   }, []);
 
   const updateReading = useCallback((patch: Partial<ReadingPreferences>) => {

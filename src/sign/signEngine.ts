@@ -23,7 +23,7 @@ import type {
 
 export const TRANSITION_LEAD_SECONDS = 0.2;
 export const TRANSITION_GAP_SECONDS = 0.2;
-export const TRANSITION_TAIL_SECONDS = 0.28;
+export const TRANSITION_TAIL_SECONDS = 0.42;
 export const MIN_RECOGNITION_CONFIDENCE = 0.65;
 
 export interface QuickVisualPhrase {
@@ -373,7 +373,10 @@ export function sampleSequenceAtTime(
     }
   }
 
-  // Smooth tail return from final sign back to rest pose
+  // Smooth tail return from final sign back to exact neutral idle pose
+  if (timeSeconds >= sequence.totalDuration) {
+    return rest;
+  }
   const last = sequence.items[sequence.items.length - 1];
   const lastPose = resolveKeyframePose(
     last.entry,

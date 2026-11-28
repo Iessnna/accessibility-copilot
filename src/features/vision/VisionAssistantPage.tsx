@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
+import { getUiStrings } from '../../i18n/translations';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { askAboutScene, describeScene, extractTextOcr } from '../../services/api';
 import {
@@ -78,6 +79,7 @@ const VISION_MODES: Array<{
 
 export default function VisionAssistantPage() {
   const { settings } = useSettings();
+  const t = getUiStrings(settings.appLanguage);
   const speech = useSpeechSynthesis();
 
   const [visionMode, setVisionMode] = useState<VisionMode>('quick');
@@ -672,13 +674,13 @@ export default function VisionAssistantPage() {
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
-            Vision Assistant · {settings.aiLanguage}
+            {t.nav.vision} · {settings.appLanguage === 'english' ? 'English' : 'हिन्दी'}
           </p>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
-            AI Camera & Spoken Spatial Companion
+            {t.vision.title}
           </h1>
           <p className="mt-1 text-sm text-[#777D87]">
-            Turn on the camera or upload a photo to hear clear surroundings, obstacles, and text read aloud.
+            {t.vision.subtitle}
           </p>
         </div>
 
@@ -770,7 +772,9 @@ export default function VisionAssistantPage() {
                 </button>
                 <p className="mt-4 font-display text-xl font-bold">Activate AI Camera</p>
                 <p className="mt-1 max-w-sm text-sm text-white/75">
-                  Detects objects locally and describes your surroundings aloud in clear Hindi, Hinglish, or English.
+                  {settings.appLanguage === 'english'
+                    ? 'Detects objects locally and describes your surroundings aloud in clear Hindi or English.'
+                    : 'आसपास की वस्तुओं की पहचान करता है और स्पष्ट हिंदी या अंग्रेज़ी में बोलकर बताता है।'}
                 </p>
                 <label className="btn-ac btn-ac-dark-outline btn-ac-sm mt-5 cursor-pointer px-4 text-xs">
                   <Upload className="h-4 w-4 text-[#24B32B]" aria-hidden="true" />

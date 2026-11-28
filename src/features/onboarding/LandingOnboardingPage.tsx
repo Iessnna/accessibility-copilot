@@ -34,6 +34,11 @@ import {
   type SpeechSessionHandle,
 } from '../../services/speechService';
 import { classifyOnboardingIntent } from '../../utils/intentClassifier';
+import {
+  getUiStrings,
+  normalizeAppLanguage,
+  type AppUiLanguage,
+} from '../../i18n/translations';
 import type { AccessibilityProfile, SpokenLanguage } from '../../types/platform';
 
 const GREETINGS: Record<SpokenLanguage, string> = {
@@ -168,6 +173,8 @@ export default function LandingOnboardingPage() {
   const navigate = useNavigate();
   const { settings, updateSettings, applyMultipleProfiles } = useSettings();
   const speech = useSpeechSynthesis();
+  const activeLang = normalizeAppLanguage(settings.appLanguage);
+  const t = getUiStrings(activeLang);
 
   const [selectedProfiles, setSelectedProfiles] = useState<AccessibilityProfile[]>(() =>
     settings.selectedProfiles.length > 0
@@ -177,9 +184,9 @@ export default function LandingOnboardingPage() {
         : []
   );
   const [activeAudioText, setActiveAudioText] = useState<string>(
-    GREETINGS[settings.appLanguage]
+    GREETINGS[activeLang]
   );
-  const [activeAudioTitle, setActiveAudioTitle] = useState<string>('Welcome Guide');
+  const [activeAudioTitle, setActiveAudioTitle] = useState<string>(t.landing.welcomeGuide);
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -187,9 +194,9 @@ export default function LandingOnboardingPage() {
   const micRef = useRef<SpeechSessionHandle | null>(null);
 
   useEffect(() => {
-    setActiveAudioText(GREETINGS[settings.appLanguage]);
-    setActiveAudioTitle('Welcome Guide');
-  }, [settings.appLanguage]);
+    setActiveAudioText(GREETINGS[activeLang]);
+    setActiveAudioTitle(t.landing.welcomeGuide);
+  }, [activeLang, t.landing.welcomeGuide]);
 
   useEffect(() => {
     return () => {
@@ -218,8 +225,8 @@ export default function LandingOnboardingPage() {
 
     setSelectedProfiles(next);
 
-    const intro = option.audioIntro[settings.appLanguage];
-    speakNow(intro, option.title, `onboarding-${option.id}`);
+    const intro = option.audioIntro[activeLang];
+    speakNow(intro, t.landing.profileTitles[option.id], `onboarding-${option.id}`);
   };
 
   const handleContinue = () => {
@@ -241,7 +248,7 @@ export default function LandingOnboardingPage() {
         prev.includes(local.profile!) ? prev : [...prev, local.profile!]
       );
       if (opt) {
-        speakNow(opt.audioIntro[settings.appLanguage], opt.title, `onboarding-${opt.id}`);
+        speakNow(opt.audioIntro[activeLang], t.landing.profileTitles[opt.id], `onboarding-${opt.id}`);
       }
       const route = applyMultipleProfiles([local.profile]);
       window.setTimeout(() => navigate(route), 900);
@@ -249,15 +256,15 @@ export default function LandingOnboardingPage() {
     }
 
     try {
-      const remote = await understandSpokenIntent(clean, settings.appLanguage);
-      speakNow(remote.reply, 'Voice Assistant', 'onboarding-voice');
+      const remote = await understandSpokenIntent(clean, activeLang);
+      speakNow(remote.reply, t.landing.welcomeGuide, 'onboarding-voice');
       if (remote.profile) {
         setSelectedProfiles([remote.profile]);
         const route = applyMultipleProfiles([remote.profile]);
         window.setTimeout(() => navigate(route), 900);
       }
     } catch {
-      setVoiceError('Could not route voice answer automatically. Please choose an option below.');
+      setVoiceError(t.landing.voiceRouteError);
     }
   };
 
@@ -307,11 +314,11 @@ export default function LandingOnboardingPage() {
         <div className="grid grid-cols-1 lg:grid-cols-[1.12fr_1fr] gap-8 lg:gap-10 items-center">
           <div>
             <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-[#24262B] leading-[1.1]">
-              Accessibility Without Boundaries.
+              {t.landing.heroTitle}
             </h1>
 
             <p className="mt-4 max-w-xl text-base sm:text-lg text-[#777D87] leading-relaxed">
-              One simple companion to help everyone see, read, understand, and communicate.
+              {t.landing.heroSubtitle}
             </p>
 
             {/* Primary Green & Secondary Clean White CTAs */}
@@ -321,7 +328,7 @@ export default function LandingOnboardingPage() {
                 onClick={() => scrollToSection('accessibility-selection-heading')}
                 className="btn-ac btn-ac-primary px-6 text-sm sm:text-base"
               >
-                <span>Get Started</span>
+                <span>{t.landing.getStarted}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
 
@@ -331,20 +338,19 @@ export default function LandingOnboardingPage() {
                 className="btn-ac btn-ac-surface px-5 text-sm sm:text-base"
               >
                 <Bot className="h-4 w-4 text-[#24B32B]" aria-hidden="true" />
-                <span>Open AI Chat</span>
+                <span>{t.landing.openAiChat}</span>
               </button>
             </div>
 
-            {/* Spoken Language Switcher + PWA Install */}
+            {/* Spoken Language Switcher (Hindi & English Only) + PWA Install */}
             <div className="mt-6 flex flex-wrap items-center gap-2">
               {(
                 [
-                  { code: 'hinglish', label: 'Hinglish' },
-                  { code: 'hindi', label: 'हिन्दी (Hindi)' },
-                  { code: 'english', label: 'English (IN)' },
-                ] as const
+                  { code: 'hindi' as AppUiLanguage, label: 'हिन्दी (Hindi)' },
+                  { code: 'english' as AppUiLanguage, label: 'English' },
+                ]
               ).map((opt) => {
-                const active = settings.appLanguage === opt.code;
+                const active = activeLang === opt.code;
                 return (
                   <button
                     key={opt.code}
@@ -370,8 +376,8 @@ export default function LandingOnboardingPage() {
             </div>
           </div>
 
-          {/* Right Hero Visual Showcase: Clean White Frame, Zero Overlays */}
-          <div className="flex items-center justify-center rounded-2xl border border-[#E2E8EC] bg-[#F2F8FC] p-5 sm:p-7">
+          {/* Right Hero Visual Showcase: Clean Light Frame so illustration stays crisp in both themes */}
+          <div className="keep-light-surface flex items-center justify-center rounded-2xl border border-[#E2E8EC] bg-[#F2F8FC] p-5 sm:p-7">
             <img
               src="/images/accessibility-hero.png"
               alt="Five inclusive figures representing vision, hearing, reading, mobility, and speech accessibility"
@@ -406,14 +412,14 @@ export default function LandingOnboardingPage() {
                 {activeAudioTitle}
                 {' · '}
                 {speech.isLoadingAudio
-                  ? 'Loading voice...'
+                  ? t.common.loadingVoice
                   : speech.isSpeaking
-                    ? 'Speaking aloud'
+                    ? t.common.speakingAloud
                     : speech.isPaused
-                      ? 'Paused'
+                      ? t.common.speechPaused
                       : speech.status === 'COMPLETED'
-                        ? 'Completed'
-                        : 'Ready to listen'}
+                        ? t.landing.statusCompleted
+                        : t.landing.statusReady}
               </p>
               <p
                 aria-live="polite"
@@ -436,7 +442,7 @@ export default function LandingOnboardingPage() {
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#24B32B] text-white">
                 <Play className="h-3 w-3 fill-current" aria-hidden="true" />
               </span>
-              <span>Listen / Replay</span>
+              <span>{t.landing.listenReplay}</span>
             </button>
 
             {speech.isSpeaking && (
@@ -446,7 +452,7 @@ export default function LandingOnboardingPage() {
                 className="btn-ac btn-ac-dark btn-ac-sm px-3.5 text-xs"
               >
                 <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Pause</span>
+                <span>{t.common.pause}</span>
               </button>
             )}
 
@@ -457,7 +463,7 @@ export default function LandingOnboardingPage() {
                 className="btn-ac btn-ac-primary btn-ac-sm px-3.5 text-xs"
               >
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Resume</span>
+                <span>{t.common.resume}</span>
               </button>
             )}
 
@@ -468,7 +474,7 @@ export default function LandingOnboardingPage() {
               className="btn-ac btn-ac-dark btn-ac-sm px-3.5 text-xs"
             >
               <Square className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Stop Audio</span>
+              <span>{t.landing.stopAudio}</span>
             </button>
 
             <button
@@ -480,12 +486,12 @@ export default function LandingOnboardingPage() {
               {isListening ? (
                 <>
                   <MicOff className="h-4 w-4" aria-hidden="true" />
-                  <span>Listening...</span>
+                  <span>{t.common.listening}</span>
                 </>
               ) : (
                 <>
                   <Mic className="h-4 w-4" aria-hidden="true" />
-                  <span>Answer by Voice</span>
+                  <span>{t.landing.answerByVoice}</span>
                 </>
               )}
             </button>
@@ -509,13 +515,13 @@ export default function LandingOnboardingPage() {
                   className="inline-flex items-center gap-1 rounded-lg bg-[#24B32B] px-3 py-1 font-semibold text-white"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  <span>Retry</span>
+                  <span>{t.common.retry}</span>
                 </button>
               </div>
             )}
             {transcript && (
               <p className="rounded-xl bg-[#383B43] px-3.5 py-2 text-xs text-white">
-                <span className="font-semibold text-[#7CE582]">Heard:</span> “{transcript}”
+                <span className="font-semibold text-[#7CE582]">{t.landing.heard}:</span> “{transcript}”
               </p>
             )}
             {voiceError && (
@@ -535,10 +541,10 @@ export default function LandingOnboardingPage() {
               id="accessibility-selection-heading"
               className="font-display text-2xl sm:text-3xl font-bold text-[#24262B]"
             >
-              Choose Your Accessibility Support
+              {t.landing.chooseSupportTitle}
             </h2>
             <p className="mt-1 text-sm text-[#777D87]">
-              Tap any option to select it and hear its spoken guide immediately.
+              {t.landing.chooseSupportSubtitle}
             </p>
           </div>
 
@@ -549,8 +555,8 @@ export default function LandingOnboardingPage() {
           >
             <span>
               {selectedProfiles.length > 0
-                ? `Continue (${selectedProfiles.length} Selected)`
-                : 'Continue to Assistant'}
+                ? t.landing.continueSelected(selectedProfiles.length)
+                : t.landing.continueToAssistant}
             </span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -593,20 +599,20 @@ export default function LandingOnboardingPage() {
                   </div>
 
                   <h3 className="mt-4 font-display text-lg font-bold text-[#24262B]">
-                    {option.title}
+                    {t.landing.profileTitles[option.id]}
                   </h3>
                   <p className="mt-1.5 text-sm text-[#777D87] leading-relaxed">
-                    {option.subtitle[settings.appLanguage]}
+                    {option.subtitle[activeLang]}
                   </p>
                 </div>
 
                 <div className="mt-4 flex w-full items-center justify-between border-t border-[#E2E8EC]/80 pt-3 text-xs font-semibold">
                   <span className={isSelected ? 'text-[#168C24]' : 'text-[#777D87]'}>
                     {isThisSpeaking
-                      ? 'Speaking intro...'
+                      ? t.landing.speakingIntro
                       : isSelected
-                        ? 'Selected'
-                        : 'Tap to Select & Listen'}
+                        ? t.landing.selected
+                        : t.landing.tapToSelect}
                   </span>
                   {isThisSpeaking ? (
                     <SoundWaveIcon active />
@@ -629,10 +635,10 @@ export default function LandingOnboardingPage() {
         >
           <div>
             <h3 className="font-display text-base font-bold text-[#24262B]">
-              Open Any Module Directly
+              {t.landing.openDirectTitle}
             </h3>
             <p className="text-xs text-[#777D87] mt-0.5">
-              Jump straight to Vision, Sign, Reading, Speech, or AI Chat anytime.
+              {t.landing.openDirectSubtitle}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -641,28 +647,28 @@ export default function LandingOnboardingPage() {
               onClick={() => navigate('/vision')}
               className="btn-ac btn-ac-surface btn-ac-sm px-4 text-xs"
             >
-              Vision AI Camera
+              {t.landing.launchVision}
             </button>
             <button
               type="button"
               onClick={() => navigate('/two-way')}
               className="btn-ac btn-ac-surface btn-ac-sm px-4 text-xs"
             >
-              Two-Way Sign Bridge
+              {t.landing.launchTwoWay}
             </button>
             <button
               type="button"
               onClick={() => navigate('/reading')}
               className="btn-ac btn-ac-surface btn-ac-sm px-4 text-xs"
             >
-              Reading Assistant
+              {t.landing.launchReading}
             </button>
             <button
               type="button"
               onClick={() => navigate('/speech')}
               className="btn-ac btn-ac-secondary btn-ac-sm px-4 text-xs"
             >
-              Speech Assistance
+              {t.landing.launchSpeech}
             </button>
           </div>
         </div>

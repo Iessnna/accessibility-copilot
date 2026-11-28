@@ -7,7 +7,9 @@ import {
   Square,
   Volume2,
 } from 'lucide-react';
+import { useSettings } from '../context/SettingsContext';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
+import { getUiStrings } from '../i18n/translations';
 
 interface SpeechStatusBarProps {
   /** Optional dark-surface variant (e.g. inside #292B31 charcoal cards) */
@@ -44,6 +46,8 @@ export default function SpeechStatusBar({
   fallbackText,
   compact = false,
 }: SpeechStatusBarProps) {
+  const { settings } = useSettings();
+  const t = getUiStrings(settings.appLanguage);
   const {
     status,
     isSpeaking,
@@ -99,16 +103,16 @@ export default function SpeechStatusBar({
           <div className="min-w-0">
             <p className={`text-xs font-semibold ${isDark ? 'text-white' : 'text-[#24262B]'}`}>
               {isLoadingAudio
-                ? 'Preparing natural voice...'
+                ? t.common.loadingVoice
                 : isSpeaking
-                  ? 'Speaking aloud'
+                  ? t.common.speakingAloud
                   : isPaused
-                    ? 'Speech paused'
+                    ? t.common.speechPaused
                     : status === 'COMPLETED'
-                      ? 'Finished speaking'
+                      ? t.common.finishedSpeaking
                       : status === 'ERROR'
-                        ? 'Audio unavailable'
-                        : 'Audio ready'}
+                        ? t.common.audioUnavailable
+                        : t.common.audioReady}
             </p>
             {!compact && voiceNotice && (
               <p className={`text-[11px] truncate ${isDark ? 'text-white/65' : 'text-[#777D87]'}`}>
@@ -126,7 +130,7 @@ export default function SpeechStatusBar({
               className={`btn-ac ${isDark ? 'btn-ac-dark-outline' : 'btn-ac-secondary'} btn-ac-sm px-3 text-xs`}
             >
               <Pause className="h-3.5 w-3.5" />
-              <span>Pause</span>
+              <span>{t.common.pause}</span>
             </button>
           )}
           {isPaused && (
@@ -136,7 +140,7 @@ export default function SpeechStatusBar({
               className="btn-ac btn-ac-primary btn-ac-sm px-3 text-xs"
             >
               <Play className="h-3.5 w-3.5" />
-              <span>Resume</span>
+              <span>{t.common.resume}</span>
             </button>
           )}
           {(isSpeaking || isPaused || isLoadingAudio) && (
@@ -146,7 +150,7 @@ export default function SpeechStatusBar({
               className={`btn-ac ${isDark ? 'btn-ac-dark-outline' : 'btn-ac-secondary'} btn-ac-sm px-3 text-xs`}
             >
               <Square className="h-3.5 w-3.5" />
-              <span>Stop</span>
+              <span>{t.common.stop}</span>
             </button>
           )}
           {!isSpeaking && !isPaused && !isLoadingAudio && (activeText || fallbackText) && (
@@ -156,7 +160,7 @@ export default function SpeechStatusBar({
               className={`btn-ac ${isDark ? 'btn-ac-dark-outline' : 'btn-ac-secondary'} btn-ac-sm px-3 text-xs`}
             >
               <RotateCcw className="h-3.5 w-3.5 text-[#24B32B]" />
-              <span>Replay</span>
+              <span>{t.common.replay}</span>
             </button>
           )}
         </div>
@@ -176,7 +180,7 @@ export default function SpeechStatusBar({
             onClick={handleReplay}
             className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700"
           >
-            Retry
+            {t.common.retry}
           </button>
         </div>
       )}

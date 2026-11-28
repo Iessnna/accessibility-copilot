@@ -129,6 +129,7 @@ export default function SignCommunicationPage() {
   );
   const [playbackStatus, setPlaybackStatus] = useState<PlaybackStatus>('idle');
   const [playbackTime, setPlaybackTime] = useState(0);
+  const [playbackRunId, setPlaybackRunId] = useState(0);
   const [speed, setSpeed] = useState<number>(1);
   const [isAvatarFullScreen, setIsAvatarFullScreen] = useState(false);
   const [activePhraseId, setActivePhraseId] = useState<string | null>(CURATED_SIGN_PHRASES[0].id);
@@ -180,6 +181,7 @@ export default function SignCommunicationPage() {
         setUnsupportedConcepts(result.unsupportedConcepts);
         setFallbackNotice(result.usedFallbackNotice ?? null);
         setPlaybackTime(0);
+        setPlaybackRunId((n) => n + 1);
         setPlaybackStatus('playing');
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
@@ -218,6 +220,7 @@ export default function SignCommunicationPage() {
       );
       setSequence(compiled);
       setPlaybackTime(0);
+      setPlaybackRunId((n) => n + 1);
       setPlaybackStatus('playing');
     },
     [settings.signLanguage]
@@ -238,6 +241,7 @@ export default function SignCommunicationPage() {
       );
       setSequence(compiled);
       setPlaybackTime(0);
+      setPlaybackRunId((n) => n + 1);
       setPlaybackStatus('playing');
     },
     [settings.signLanguage]
@@ -694,12 +698,16 @@ export default function SignCommunicationPage() {
                 sequence={sequence}
                 status={playbackStatus}
                 playbackTime={playbackTime}
+                playbackRunId={playbackRunId}
                 speed={speed}
                 cameraPreset="standard"
                 isFullScreen={isAvatarFullScreen}
                 appearance={settings.avatarAppearance}
                 onTimeUpdate={(t) => setPlaybackTime(t)}
-                onPlaybackComplete={() => setPlaybackStatus('completed')}
+                onPlaybackComplete={() => {
+                  setPlaybackStatus('idle');
+                  setPlaybackTime(0);
+                }}
               />
             </Suspense>
 
@@ -758,7 +766,14 @@ export default function SignCommunicationPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (playbackStatus === 'completed') setPlaybackTime(0);
+                      if (
+                        playbackStatus === 'idle' ||
+                        playbackStatus === 'completed' ||
+                        playbackTime >= sequence.totalDuration - 0.05
+                      ) {
+                        setPlaybackTime(0);
+                        setPlaybackRunId((n) => n + 1);
+                      }
                       setPlaybackStatus('playing');
                     }}
                     className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
@@ -781,6 +796,7 @@ export default function SignCommunicationPage() {
                   type="button"
                   onClick={() => {
                     setPlaybackTime(0);
+                    setPlaybackRunId((n) => n + 1);
                     setPlaybackStatus('playing');
                   }}
                   aria-label="Replay sequence"
@@ -794,6 +810,7 @@ export default function SignCommunicationPage() {
                   onClick={() => {
                     setPlaybackStatus('idle');
                     setPlaybackTime(0);
+                    setPlaybackRunId((n) => n + 1);
                   }}
                   aria-label="Stop sequence"
                   className="btn-ac btn-ac-dark-outline btn-ac-sm px-2.5"

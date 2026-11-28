@@ -26,6 +26,7 @@ import {
 import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
+import { getUiStrings } from '../../i18n/translations';
 import {
   defineWord,
   extractTextOcr,
@@ -78,6 +79,7 @@ export default function ReadingAssistantPage() {
   const { settings, updateReading } = useSettings();
   const speech = useSpeechSynthesis();
   const reading = settings.reading;
+  const t = getUiStrings(settings.appLanguage);
 
   const [sourceText, setSourceText] = useState(SAMPLE_PASSAGE);
   const [displayMode, setDisplayMode] = useState<'original' | 'simplified' | 'summary'>('original');
@@ -344,20 +346,20 @@ export default function ReadingAssistantPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
-            Reading Assistant · Dyslexia-Friendly Display
+            {t.reading.eyebrow}
           </p>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
-            Read Comfortably & Listen Aloud
+            {t.reading.title}
           </h1>
           <p className="mt-1 text-sm text-[#777D87]">
-            Paste text or scan a page to simplify wording and listen with synchronized word highlighting.
+            {t.reading.subtitle}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="btn-ac btn-ac-surface btn-ac-sm cursor-pointer px-4 text-xs">
             <Upload className="h-4 w-4 text-[#168C24]" aria-hidden="true" />
-            <span>Upload Text or Image</span>
+            <span>{t.reading.uploadFile}</span>
             <input
               type="file"
               accept=".txt,.md,text/plain,image/*"
@@ -371,7 +373,7 @@ export default function ReadingAssistantPage() {
             className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
           >
             {cameraOpen ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
-            <span>{cameraOpen ? 'Close Scanner' : 'Scan Page (OCR)'}</span>
+            <span>{cameraOpen ? t.reading.closeScanner : t.reading.scanPage}</span>
           </button>
         </div>
       </div>
@@ -417,7 +419,7 @@ export default function ReadingAssistantPage() {
                 htmlFor="reading-source-input"
                 className="font-display text-sm font-bold text-[#24262B]"
               >
-                Paste or Type Text to Read
+                {t.reading.pasteHeading}
               </label>
               <span className="font-mono text-xs text-[#777D87]">
                 {sourceText.trim().split(/\s+/).filter(Boolean).length} words
@@ -444,7 +446,7 @@ export default function ReadingAssistantPage() {
                 className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs sm:text-sm"
               >
                 <Sparkles className="h-4 w-4" />
-                <span>{busyAction === 'simplify' && simplifyLevel === 'easy' ? 'Simplifying...' : 'Simplify (Easy)'}</span>
+                <span>{busyAction === 'simplify' && simplifyLevel === 'easy' ? '...' : t.reading.simplifyEasy}</span>
               </button>
 
               <button
@@ -454,7 +456,7 @@ export default function ReadingAssistantPage() {
                 className="btn-ac btn-ac-secondary btn-ac-sm px-4 text-xs sm:text-sm"
               >
                 <FileText className="h-4 w-4 text-[#168C24]" />
-                <span>{busyAction === 'simplify' && simplifyLevel === 'medium' ? 'Simplifying...' : 'Simplify (Medium)'}</span>
+                <span>{busyAction === 'simplify' && simplifyLevel === 'medium' ? '...' : t.reading.simplifyMedium}</span>
               </button>
 
               <button
@@ -464,7 +466,7 @@ export default function ReadingAssistantPage() {
                 className="btn-ac btn-ac-surface btn-ac-sm px-4 text-xs sm:text-sm"
               >
                 <ListChecks className="h-4 w-4 text-[#168C24]" />
-                <span>{busyAction === 'summarize' ? 'Summarizing...' : 'Summarize (5 Points)'}</span>
+                <span>{busyAction === 'summarize' ? '...' : t.reading.summarizePoints}</span>
               </button>
 
               {displayMode !== 'original' && (
@@ -473,7 +475,7 @@ export default function ReadingAssistantPage() {
                   onClick={() => setDisplayMode('original')}
                   className="btn-ac btn-ac-surface btn-ac-sm px-3 text-xs"
                 >
-                  Show Original
+                  {t.reading.showOriginal}
                 </button>
               )}
             </div>
@@ -492,7 +494,7 @@ export default function ReadingAssistantPage() {
                       className="btn-ac btn-ac-dark-outline btn-ac-sm px-4 text-xs"
                     >
                       <Pause className="h-4 w-4" />
-                      <span>Pause</span>
+                      <span>{t.common.pause}</span>
                     </button>
                   ) : isReadingThisPage && speech.isPaused ? (
                     <button
@@ -502,7 +504,7 @@ export default function ReadingAssistantPage() {
                       className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
                     >
                       <Play className="h-4 w-4" />
-                      <span>Resume</span>
+                      <span>{t.common.resume}</span>
                     </button>
                   ) : (
                     <button
@@ -512,7 +514,7 @@ export default function ReadingAssistantPage() {
                       className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
                     >
                       <Volume2 className="h-4 w-4" />
-                      <span>{isReadingThisPage && speech.isLoadingAudio ? 'Loading...' : 'Read Aloud'}</span>
+                      <span>{isReadingThisPage && speech.isLoadingAudio ? '...' : t.reading.readAloud}</span>
                     </button>
                   )}
 
@@ -523,7 +525,7 @@ export default function ReadingAssistantPage() {
                     className="btn-ac btn-ac-dark-outline btn-ac-sm px-3 text-xs"
                   >
                     <RotateCcw className="h-3.5 w-3.5 text-[#24B32B]" />
-                    <span>Repeat</span>
+                    <span>{t.reading.repeat}</span>
                   </button>
 
                   <button
@@ -537,7 +539,7 @@ export default function ReadingAssistantPage() {
                     className="btn-ac btn-ac-dark-outline btn-ac-sm px-3 text-xs"
                   >
                     <Square className="h-3.5 w-3.5" />
-                    <span>Stop</span>
+                    <span>{t.common.stop}</span>
                   </button>
                 </div>
 
@@ -553,7 +555,7 @@ export default function ReadingAssistantPage() {
                     <ChevronLeft className="h-4 w-4" />
                   </button>
                   <span className="font-mono text-xs text-white/80">
-                    Sentence {Math.min(activeSentenceIdx + 1, Math.max(sentences.length, 1))} / {Math.max(sentences.length, 1)}
+                    {Math.min(activeSentenceIdx + 1, Math.max(sentences.length, 1))} / {Math.max(sentences.length, 1)}
                   </span>
                   <button
                     type="button"
@@ -583,7 +585,9 @@ export default function ReadingAssistantPage() {
             {/* Dyslexia-Friendly Reading Area */}
             <div
               onMouseMove={handleRulerMove}
-              className={`relative min-h-[260px] p-6 sm:p-8 transition-colors ${theme.bg} ${theme.text} ${
+              className={`relative min-h-[260px] p-6 sm:p-8 transition-colors ${
+                reading.theme !== 'dark-mode' ? 'keep-light-surface' : ''
+              } ${theme.bg} ${theme.text} ${
                 reading.fontFamily === 'dyslexic' ? 'font-dyslexic' : 'font-reading'
               }`}
               style={{

@@ -7,6 +7,7 @@ import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { SignToVoiceIcon, SpeakToSignIcon } from '../../components/VisualIcons';
 import { useSettings } from '../../context/SettingsContext';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
+import { getUiStrings } from '../../i18n/translations';
 import { fetchServerHealth, translateTextToSign } from '../../services/api';
 import type { ISLPhraseEntry } from '../../sign/islPhraseLibrary';
 import {
@@ -44,6 +45,7 @@ export default function TwoWaySignPage() {
   const { settings, updateSettings } = useSettings();
   const speech = useSpeechSynthesis();
   const signLanguage = settings.signLanguage;
+  const t = getUiStrings(settings.appLanguage);
 
   const [direction, setDirection] = useState<CommunicationDirection>('A_TO_B');
   const [isAvatarFullScreen, setIsAvatarFullScreen] = useState(false);
@@ -59,6 +61,7 @@ export default function TwoWaySignPage() {
   );
   const [playbackStatus, setPlaybackStatus] = useState<PlaybackStatus>('idle');
   const [playbackTime, setPlaybackTime] = useState(0);
+  const [playbackRunId, setPlaybackRunId] = useState(0);
   const [activeGloss, setActiveGloss] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [speed, setSpeed] = useState(1);
@@ -105,6 +108,7 @@ export default function TwoWaySignPage() {
       setPlaybackTime(0);
       setActiveGloss(compiled.items[0]?.gloss ?? null);
       setActiveIndex(compiled.items.length > 0 ? 0 : -1);
+      setPlaybackRunId((n) => n + 1);
       setPlaybackStatus('playing');
       if (messageId) {
         setActiveMessageId(messageId);
@@ -150,9 +154,7 @@ export default function TwoWaySignPage() {
         );
 
         if (compiled.items.length === 0) {
-          throw new Error(
-            'Could not verify a reliable sign sequence for this phrase. Please try simpler wording.'
-          );
+          throw new Error(t.twoWay.verifyPhraseError);
         }
 
         setMessages((prev) =>
@@ -173,7 +175,7 @@ export default function TwoWaySignPage() {
         const msg =
           err instanceof Error
             ? err.message
-            : 'Translation service is currently unavailable.';
+            : t.twoWay.translationUnavailableError;
         setTranslationError(msg);
         setMessages((prev) =>
           prev.map((m) =>
@@ -300,8 +302,15 @@ export default function TwoWaySignPage() {
 
   const handlePlay = useCallback(() => {
     if (!sequence || sequence.items.length === 0) return;
-    if (playbackStatus === 'completed' || playbackTime >= sequence.totalDuration - 0.05) {
+    if (
+      playbackStatus === 'idle' ||
+      playbackStatus === 'completed' ||
+      playbackTime >= sequence.totalDuration - 0.05
+    ) {
       setPlaybackTime(0);
+      setActiveGloss(sequence.items[0]?.gloss ?? null);
+      setActiveIndex(0);
+      setPlaybackRunId((n) => n + 1);
     }
     setPlaybackStatus('playing');
   }, [playbackStatus, playbackTime, sequence]);
@@ -313,6 +322,7 @@ export default function TwoWaySignPage() {
     setPlaybackTime(0);
     setActiveGloss(sequence.items[0]?.gloss ?? null);
     setActiveIndex(0);
+    setPlaybackRunId((n) => n + 1);
     setPlaybackStatus('playing');
   }, [sequence]);
 
@@ -321,6 +331,7 @@ export default function TwoWaySignPage() {
     setPlaybackTime(0);
     setActiveGloss(null);
     setActiveIndex(-1);
+    setPlaybackRunId((n) => n + 1);
   }, []);
 
   const handleSeek = useCallback(
@@ -346,8 +357,10 @@ export default function TwoWaySignPage() {
     []
   );
 
+  // Return automatically to neutral IDLE state when the complete sign sequence finishes
   const handlePlaybackComplete = useCallback(() => {
-    setPlaybackStatus('completed');
+    setPlaybackStatus('idle');
+    setPlaybackTime(0);
     setActiveGloss(null);
     setActiveIndex(-1);
   }, []);
@@ -386,13 +399,13 @@ export default function TwoWaySignPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
-            Two-Way Sign Communication Bridge
+            {t.twoWay.eyebrow}
           </p>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
-            Face-to-Face Sign & Voice Dialogue
+            {t.twoWay.title}
           </h1>
           <p className="mt-1 text-sm text-[#777D87]">
-            Switch seamlessly between speaking to the 3D sign avatar and signing to the camera for spoken voice output.
+            {t.twoWay.subtitle}
           </p>
         </div>
 
@@ -452,14 +465,14 @@ export default function TwoWaySignPage() {
           </span>
           <span className="min-w-0">
             <span className="block font-display text-sm sm:text-lg font-bold leading-tight whitespace-nowrap">
-              Speak → 3D Sign
+              {t.twoWay.speakToSign}
             </span>
             <span
               className={`mt-0.5 block text-[11px] sm:text-xs whitespace-nowrap ${
                 direction === 'A_TO_B' ? 'text-white/90' : 'text-[#777D87]'
               }`}
             >
-              Person A to Person B
+              {t.twoWay.personAToB}
             </span>
           </span>
         </button>
@@ -490,14 +503,14 @@ export default function TwoWaySignPage() {
           </span>
           <span className="min-w-0">
             <span className="block font-display text-sm sm:text-lg font-bold leading-tight whitespace-nowrap">
-              Camera → Voice
+              {t.twoWay.cameraToVoice}
             </span>
             <span
               className={`mt-0.5 block text-[11px] sm:text-xs whitespace-nowrap ${
                 direction === 'B_TO_A' ? 'text-white/90' : 'text-[#777D87]'
               }`}
             >
-              Person B to Person A
+              {t.twoWay.personBToA}
             </span>
           </span>
         </button>
@@ -510,7 +523,7 @@ export default function TwoWaySignPage() {
           role="status"
           className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
         >
-          Custom sentence translation and camera sign recognition require a configured server Gemini API key. Verified quick signs work offline immediately.
+          {t.twoWay.serverWarning}
         </div>
       )}
 
@@ -522,6 +535,7 @@ export default function TwoWaySignPage() {
               sequence={sequence}
               status={playbackStatus}
               playbackTime={playbackTime}
+              playbackRunId={playbackRunId}
               activeGloss={activeGloss}
               activeIndex={activeIndex}
               speed={speed}
@@ -571,7 +585,7 @@ export default function TwoWaySignPage() {
           signLanguage={signLanguage}
           onSelectPhrase={handleTriggerISLPhrase}
           compact
-          title={`Quick-Talk Verified ${signLanguage} Library`}
+          title={t.twoWay.libraryTitle(signLanguage)}
         />
       )}
     </div>

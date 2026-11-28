@@ -7,7 +7,7 @@ import {
   buildSigningHumanoid,
   type HumanoidRig,
 } from './humanoidBuilder';
-import { sampleSequenceAtTime } from '../../sign/signEngine';
+import { getRestPose, sampleSequenceAtTime } from '../../sign/signEngine';
 import type {
   CompiledSignSequence,
   PlaybackStatus,
@@ -19,6 +19,7 @@ interface SignAvatarStageProps {
   sequence: CompiledSignSequence | null;
   status: PlaybackStatus;
   playbackTime: number;
+  playbackRunId?: number;
   speed: number;
   cameraPreset: CameraPreset;
   isFullScreen: boolean;
@@ -133,6 +134,7 @@ export default function SignAvatarStage({
   sequence,
   status,
   playbackTime,
+  playbackRunId = 0,
   speed,
   cameraPreset,
   isFullScreen,
@@ -149,6 +151,7 @@ export default function SignAvatarStage({
     sequence,
     status,
     playbackTime,
+    playbackRunId,
     speed,
     appearance,
     onTimeUpdate,
@@ -159,6 +162,7 @@ export default function SignAvatarStage({
     sequence,
     status,
     playbackTime,
+    playbackRunId,
     speed,
     appearance,
     onTimeUpdate,
@@ -166,6 +170,7 @@ export default function SignAvatarStage({
   };
 
   const requestRenderRef = useRef<(() => void) | null>(null);
+  const localTimeRef = useRef<number>(playbackTime);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
@@ -217,10 +222,10 @@ export default function SignAvatarStage({
     };
   }, [cameraPreset, isFullScreen]);
 
-  // Trigger a redraw whenever external playback props update while paused/idle/scrubbed
+  // Trigger a redraw whenever external playback props or replay/new-task run ID update
   useEffect(() => {
     requestRenderRef.current?.();
-  }, [sequence, status, playbackTime, speed]);
+  }, [sequence, status, playbackTime, speed, playbackRunId]);
 
   // Swap ONLY the humanoid mesh rig inside the persistent Three.js scene when appearance changes
   useEffect(() => {
@@ -241,10 +246,11 @@ export default function SignAvatarStage({
       currentAppearanceRef.current = appearance;
       scene.add(nextRig.root);
 
-      const pose = sampleSequenceAtTime(
-        stateRef.current.sequence,
-        stateRef.current.playbackTime
-      );
+      const st = stateRef.current;
+      const pose =
+        st.status === 'idle' && localTimeRef.current <= 0.001
+          ? getRestPose()
+          : sampleSequenceAtTime(st.sequence, localTimeRef.current);
       applyPoseToHumanoid(nextRig, pose, performance.now() / 1000);
       if (!isSoftwareGlRef.current) {
         renderer.compile(scene, camera);
@@ -431,8 +437,12 @@ export default function SignAvatarStage({
     let renderBusy = false;
     let renderDirty = false;
     let lastTimestamp = performance.now();
-    let localTime = stateRef.current.playbackTime;
     let lastReportedUiMs = 0;
+    let lastRunId = stateRef.current.playbackRunId;
+    let lastSequence = stateRef.current.sequence;
+    let lastReportedTime = stateRef.current.playbackTime;
+    let wasPlaying = false;
+    localTimeRef.current = stateRef.current.playbackTime;
 
     function afterDraw(cb: () => void) {
       if (disposed) return;
@@ -450,12 +460,12 @@ export default function SignAvatarStage({
             frameId = window.setTimeout(poll, 5);
           } else {
             if (sync) gl.deleteSync(sync);
-            frameId = window.setTimeout(cb, 80);
+            frameId = window.setTimeout(cb, 65);
           }
         };
         frameId = window.setTimeout(poll, 5);
       } else {
-        frameId = window.setTimeout(cb, 80);
+        frameId = window.setTimeout(cb, 65);
       }
     }
 
@@ -464,32 +474,72 @@ export default function SignAvatarStage({
       const activeHumanoid = humanoidRef.current;
       if (!activeHumanoid) return;
       const st = stateRef.current;
-      const rawDt = Math.min((nowMs - lastTimestamp) / 1000, 0.1);
-      lastTimestamp = nowMs;
+
+      // Detect fresh sequence load or explicit Replay / Restart token
+      const isNewRun = st.playbackRunId !== lastRunId || st.sequence !== lastSequence;
+      if (isNewRun) {
+        lastRunId = st.playbackRunId;
+        lastSequence = st.sequence;
+        localTimeRef.current = st.playbackTime;
+        lastReportedTime = st.playbackTime;
+        lastTimestamp = nowMs;
+        lastReportedUiMs = 0;
+      }
 
       if (st.status === 'playing' && st.sequence && st.sequence.totalDuration > 0) {
-        localTime += rawDt * st.speed;
-        if (localTime >= st.sequence.totalDuration) {
-          localTime = st.sequence.totalDuration;
-          const endPose = sampleSequenceAtTime(st.sequence, localTime);
-          applyPoseToHumanoid(activeHumanoid, endPose, nowMs / 1000);
+        // On transition from idle/paused -> playing, reset clock delta so we never skip frames
+        if (!wasPlaying) {
+          lastTimestamp = nowMs;
+          // Sync if user scrubbed/jumped while paused
+          if (!isNewRun && Math.abs(st.playbackTime - localTimeRef.current) > 0.02) {
+            localTimeRef.current = st.playbackTime;
+            lastReportedTime = st.playbackTime;
+          }
+        } else if (!isNewRun && Math.abs(st.playbackTime - lastReportedTime) > 0.05) {
+          // User explicitly scrubbed slider or clicked a gloss chip while playing
+          localTimeRef.current = st.playbackTime;
+          lastReportedTime = st.playbackTime;
+          lastTimestamp = nowMs;
+        }
+        wasPlaying = true;
+
+        const rawDt = Math.min(Math.max((nowMs - lastTimestamp) / 1000, 0), 0.12);
+        lastTimestamp = nowMs;
+        localTimeRef.current += rawDt * st.speed;
+
+        if (localTimeRef.current >= st.sequence.totalDuration) {
+          // Complete sequence: explicitly return ALL limbs, fingers, head & face to neutral idle pose
+          localTimeRef.current = 0;
+          lastReportedTime = 0;
+          wasPlaying = false;
+          const restPose = getRestPose();
+          applyPoseToHumanoid(activeHumanoid, restPose, nowMs / 1000);
           renderer.render(scene, camera);
-          st.onTimeUpdate(localTime, null, -1);
+          st.onTimeUpdate(0, null, -1);
           st.onPlaybackComplete();
           return;
         }
-        const pose = sampleSequenceAtTime(st.sequence, localTime);
+
+        const pose = sampleSequenceAtTime(st.sequence, localTimeRef.current);
         applyPoseToHumanoid(activeHumanoid, pose, nowMs / 1000);
         renderer.render(scene, camera);
 
         // Throttle React UI state updates to <= 12Hz so React never causes frame jitter
-        if (nowMs - lastReportedUiMs >= 80) {
+        if (nowMs - lastReportedUiMs >= 80 || isNewRun) {
           lastReportedUiMs = nowMs;
-          st.onTimeUpdate(localTime, pose.activeGloss, pose.activeIndex);
+          lastReportedTime = localTimeRef.current;
+          st.onTimeUpdate(localTimeRef.current, pose.activeGloss, pose.activeIndex);
         }
       } else {
-        localTime = st.playbackTime;
-        const pose = sampleSequenceAtTime(st.sequence, localTime);
+        wasPlaying = false;
+        lastTimestamp = nowMs;
+        localTimeRef.current = st.status === 'idle' && st.playbackTime <= 0.001 ? 0 : st.playbackTime;
+        lastReportedTime = localTimeRef.current;
+
+        const pose =
+          st.status === 'idle' && localTimeRef.current <= 0.001
+            ? getRestPose()
+            : sampleSequenceAtTime(st.sequence, localTimeRef.current);
         applyPoseToHumanoid(activeHumanoid, pose, nowMs / 1000);
         renderer.render(scene, camera);
       }

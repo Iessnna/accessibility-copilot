@@ -25,6 +25,7 @@ import {
 import SpeechStatusBar, { SoundWaveIcon } from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
+import { getUiStrings } from '../../i18n/translations';
 import { sendUniversalChat } from '../../services/api';
 import {
   captureSampledFrame,
@@ -84,6 +85,7 @@ export default function UniversalChatPage() {
   const navigate = useNavigate();
   const { settings, updateSettings } = useSettings();
   const speech = useSpeechSynthesis();
+  const t = getUiStrings(settings.appLanguage);
 
   const [conversations, setConversations] = useState<ChatConversation[]>(loadConversations);
   const [activeId, setActiveId] = useState<string>(() => loadConversations()[0]?.id ?? '');
@@ -415,10 +417,10 @@ export default function UniversalChatPage() {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
-            AI Accessibility Chatbot
+            {t.chat.title}
           </h1>
           <p className="mt-1 text-sm text-[#777D87]">
-            Ask any question in Hindi, Hinglish, or English and listen to answers aloud.
+            {t.chat.subtitle}
           </p>
         </div>
 
@@ -433,7 +435,7 @@ export default function UniversalChatPage() {
             }`}
           >
             <Globe className={`h-4 w-4 ${enableSearch ? 'text-[#168C24]' : 'text-[#777D87]'}`} aria-hidden="true" />
-            <span>{enableSearch ? 'Web Search On' : 'Web Search Off'}</span>
+            <span>{enableSearch ? t.chat.webSearchOn : t.chat.webSearchOff}</span>
           </button>
 
           <label htmlFor="chat-profile-mode" className="sr-only">
@@ -460,7 +462,7 @@ export default function UniversalChatPage() {
             className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>New Chat</span>
+            <span>{t.chat.newChat}</span>
           </button>
 
           <button
@@ -469,7 +471,7 @@ export default function UniversalChatPage() {
             className="btn-ac btn-ac-surface btn-ac-sm px-3.5 text-xs"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
-            <span>Clear</span>
+            <span>{t.common.clear}</span>
           </button>
         </div>
       </div>
@@ -485,7 +487,7 @@ export default function UniversalChatPage() {
         <aside className="surface-card rounded-2xl p-4 space-y-3">
           <div className="flex items-center justify-between px-1">
             <h2 className="font-display text-sm font-bold text-[#24262B]">
-              Conversations ({conversations.length})
+              {t.chat.conversations} ({conversations.length})
             </h2>
           </div>
 

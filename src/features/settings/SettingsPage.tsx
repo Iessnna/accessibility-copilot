@@ -6,7 +6,9 @@ import {
   CheckCircle2,
   Mic,
   MicOff,
+  Moon,
   RotateCcw,
+  Sun,
   Volume2,
 } from 'lucide-react';
 import { PWAInstallButton } from '../../components/PWAControls';
@@ -14,6 +16,11 @@ import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
+import {
+  getUiStrings,
+  normalizeAppLanguage,
+  type AppUiLanguage,
+} from '../../i18n/translations';
 import {
   requestCameraStream,
   stopCameraStream,
@@ -24,7 +31,6 @@ import type {
   AccessibilityProfile,
   FontPreference,
   ReadingTheme,
-  SpokenLanguage,
 } from '../../types/platform';
 
 export default function SettingsPage() {
@@ -33,6 +39,7 @@ export default function SettingsPage() {
     useSettings();
   const speech = useSpeechSynthesis();
   const { isInstalled } = usePWAInstall();
+  const t = getUiStrings(settings.appLanguage);
 
   const [camPerm, setCamPerm] = useState<string>('prompt / unknown');
   const [micPerm, setMicPerm] = useState<string>('prompt / unknown');
@@ -101,7 +108,7 @@ export default function SettingsPage() {
       }
     } catch (err) {
       setCamPerm('denied / unavailable');
-      setDeviceTestMsg(err instanceof Error ? err.message : 'Camera test failed.');
+      setDeviceTestMsg(err instanceof Error ? err.message : t.settings.cameraFailError);
     }
   };
 
@@ -144,7 +151,7 @@ export default function SettingsPage() {
       tick();
     } catch {
       setMicPerm('denied / unavailable');
-      setDeviceTestMsg('Microphone permission was denied or no microphone was detected.');
+      setDeviceTestMsg(t.settings.micFailError);
     }
   };
 
@@ -153,10 +160,10 @@ export default function SettingsPage() {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
-            Settings & Preferences
+            {t.settings.title}
           </h1>
           <p className="mt-1 text-sm text-[#777D87]">
-            Configure languages, natural Hindi/English voice, display, and device checks.
+            {t.settings.subtitle}
           </p>
         </div>
         <button
@@ -165,51 +172,60 @@ export default function SettingsPage() {
           className="btn-ac btn-ac-surface btn-ac-sm self-start sm:self-auto px-4 text-xs"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          <span>Reset Preferences</span>
+          <span>{t.settings.resetPreferences}</span>
         </button>
       </div>
 
       <SpeechStatusBar />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Language Settings */}
+        {/* Language Settings — Hindi (Default) & English Only */}
         <section className="surface-card rounded-2xl p-6 space-y-4">
           <h2 className="font-display text-lg font-bold text-[#24262B]">
-            Language Settings
+            {t.settings.languageSection}
           </h2>
 
           {(
             [
-              { key: 'appLanguage' as const, label: 'Interface Language' },
-              { key: 'aiLanguage' as const, label: 'AI Response Language' },
-              { key: 'speechLanguage' as const, label: 'Speech & Voice Language' },
+              { key: 'appLanguage' as const, label: t.settings.interfaceLanguage },
+              { key: 'aiLanguage' as const, label: t.settings.aiResponseLanguage },
+              { key: 'speechLanguage' as const, label: t.settings.speechVoiceLanguage },
             ]
-          ).map((field) => (
-            <div key={field.key}>
-              <p className="text-xs font-semibold text-[#777D87] mb-1.5">{field.label}</p>
-              <div className="grid grid-cols-3 gap-2">
-                {(['hinglish', 'hindi', 'english'] as SpokenLanguage[]).map((lang) => (
-                  <button
-                    key={lang}
-                    type="button"
-                    onClick={() => updateSettings({ [field.key]: lang })}
-                    aria-pressed={settings[field.key] === lang}
-                    className={`rounded-xl py-2.5 text-xs font-semibold capitalize transition-colors ${
-                      settings[field.key] === lang
-                        ? 'bg-[#24B32B] text-white'
-                        : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
-                    }`}
-                  >
-                    {lang}
-                  </button>
-                ))}
+          ).map((field) => {
+            const currentVal = normalizeAppLanguage(settings[field.key]);
+            return (
+              <div key={field.key}>
+                <p className="text-xs font-semibold text-[#777D87] mb-1.5">{field.label}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      { code: 'hindi' as AppUiLanguage, label: t.settings.hindiOption },
+                      { code: 'english' as AppUiLanguage, label: t.settings.englishOption },
+                    ]
+                  ).map((lang) => (
+                    <button
+                      key={lang.code}
+                      type="button"
+                      data-testid={`settings-${field.key}-${lang.code}`}
+                      onClick={() => updateSettings({ [field.key]: lang.code })}
+                      aria-pressed={currentVal === lang.code}
+                      className={`rounded-xl py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        currentVal === lang.code
+                          ? 'bg-[#24B32B] text-white'
+                          : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
+                      }`}
+                    >
+                      {lang.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
 
           <div className="border-t border-[#E2E8EC] pt-4">
             <p className="text-xs font-semibold text-[#777D87] mb-1.5">
-              Sign Language Standard
+              {t.settings.signLanguageStandard}
             </p>
             <div className="grid grid-cols-3 gap-2">
               {(['ASL', 'BSL', 'ISL'] as SignLanguageCode[]).map((code) => (
@@ -218,9 +234,9 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => updateSettings({ signLanguage: code })}
                   aria-pressed={settings.signLanguage === code}
-                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
                     settings.signLanguage === code
-                      ? 'bg-[#292B31] text-white'
+                      ? 'bg-[#24B32B] text-white'
                       : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                   }`}
                 >
@@ -234,31 +250,31 @@ export default function SettingsPage() {
         {/* Speech & Hindi Voice Diagnostics */}
         <section className="surface-card rounded-2xl p-6 space-y-4">
           <h2 className="font-display text-lg font-bold text-[#24262B]">
-            Voice & Hindi Speech Engine
+            {t.settings.voiceSection}
           </h2>
 
           <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5 space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[#24262B]">Browser Voice Detection</span>
+              <span className="font-semibold text-[#24262B]">{t.settings.browserVoiceDetection}</span>
               <span
                 className={`font-mono font-semibold ${
                   speech.hindiDiagnostics.hasHindiVoice ? 'text-[#168C24]' : 'text-[#292B31]'
                 }`}
               >
                 {speech.hindiDiagnostics.hasHindiVoice
-                  ? 'Native hi-IN Ready'
-                  : 'Gemini Neural Hindi Active'}
+                  ? t.settings.nativeHindiReady
+                  : t.settings.cloudHindiActive}
               </span>
             </div>
             <p className="text-xs leading-relaxed text-[#777D87]">
               {speech.hindiDiagnostics.hasHindiVoice
                 ? speech.hindiDiagnostics.statusMessage
-                : 'No native Hindi (hi-IN) browser voice found on this device. Accessibility Copilot automatically uses natural Indian Hindi cloud speech so audio always works clearly.'}
+                : t.settings.cloudHindiNote}
             </p>
           </div>
 
           <label className="flex items-center justify-between rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 py-3 text-sm font-medium text-[#24262B] cursor-pointer">
-            <span>Auto-Speak AI Responses</span>
+            <span>{t.settings.autoSpeakResponses}</span>
             <input
               type="checkbox"
               checked={settings.autoSpeak}
@@ -270,7 +286,7 @@ export default function SettingsPage() {
           {speech.voices.length > 0 && (
             <div>
               <label htmlFor="set-voice" className="block text-xs font-semibold text-[#777D87] mb-1.5">
-                Preferred Browser Voice
+                {t.settings.preferredBrowserVoice}
               </label>
               <select
                 id="set-voice"
@@ -278,7 +294,7 @@ export default function SettingsPage() {
                 onChange={(e) => speech.setVoice(e.target.value)}
                 className="w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3 py-2.5 text-xs text-[#24262B] focus:border-[#24B32B] focus:outline-none"
               >
-                <option value="">Automatic Best Indian Hindi / English Match</option>
+                <option value="">{t.settings.autoBestVoice}</option>
                 {speech.voices.map((v) => (
                   <option key={v.voiceURI} value={v.voiceURI}>
                     {v.name} ({v.lang})
@@ -290,7 +306,7 @@ export default function SettingsPage() {
 
           <div>
             <div className="flex justify-between text-xs font-semibold text-[#24262B] mb-1">
-              <label htmlFor="set-rate">Speech Speed</label>
+              <label htmlFor="set-rate">{t.settings.speechSpeed}</label>
               <span className="font-mono text-[#168C24]">{settings.speechRate.toFixed(1)}x</span>
             </div>
             <input
@@ -307,7 +323,7 @@ export default function SettingsPage() {
 
           <div>
             <div className="flex justify-between text-xs font-semibold text-[#24262B] mb-1">
-              <label htmlFor="set-volume">Speech Volume</label>
+              <label htmlFor="set-volume">{t.settings.speechVolume}</label>
               <span className="font-mono text-[#168C24]">{Math.round(settings.speechVolume * 100)}%</span>
             </div>
             <input
@@ -327,18 +343,16 @@ export default function SettingsPage() {
               type="button"
               onClick={() =>
                 void speech.speak(
-                  settings.speechLanguage === 'hinglish'
-                    ? 'Namaste! Accessibility Copilot ki aawaz bilkul clear aur natural hai.'
-                    : settings.speechLanguage === 'hindi'
-                      ? 'नमस्ते! एक्सेसिबिलिटी कोपायलट की हिंदी आवाज़ तैयार है।'
-                      : 'Hello! Accessibility Copilot voice output is ready.',
+                  normalizeAppLanguage(settings.speechLanguage) === 'hindi'
+                    ? 'नमस्ते! एक्सेसिबिलिटी कोपायलट की हिंदी आवाज़ तैयार है।'
+                    : 'Hello! Accessibility Copilot voice output is ready.',
                   { language: settings.speechLanguage, id: 'settings-test-voice' }
                 )
               }
               className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
             >
               <Volume2 className="h-4 w-4" />
-              <span>Test Voice</span>
+              <span>{t.settings.testVoice}</span>
             </button>
 
             <button
@@ -352,19 +366,57 @@ export default function SettingsPage() {
               className="btn-ac btn-ac-secondary btn-ac-sm px-4 text-xs"
             >
               <Volume2 className="h-4 w-4 text-[#168C24]" />
-              <span>Test Hindi (hi-IN)</span>
+              <span>{t.settings.testHindiVoice}</span>
             </button>
           </div>
         </section>
 
-        {/* Visual Accessibility */}
+        {/* Visual Accessibility & Light/Dark Mode */}
         <section className="surface-card rounded-2xl p-6 space-y-4">
           <h2 className="font-display text-lg font-bold text-[#24262B]">
-            Visual Accessibility
+            {t.settings.visualSection}
           </h2>
 
+          {/* Light Mode / Dark Mode Switch */}
+          <div>
+            <p className="text-xs font-semibold text-[#777D87] mb-1.5">
+              {t.settings.appearanceTheme}
+            </p>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label={t.settings.appearanceTheme}>
+              <button
+                type="button"
+                data-testid="theme-light-btn"
+                onClick={() => updateSettings({ themeMode: 'light' })}
+                aria-pressed={settings.themeMode === 'light'}
+                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  settings.themeMode === 'light'
+                    ? 'bg-[#24B32B] text-white'
+                    : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
+                }`}
+              >
+                <Sun className="h-4 w-4" aria-hidden="true" />
+                <span>{t.settings.lightMode}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="theme-dark-btn"
+                onClick={() => updateSettings({ themeMode: 'dark' })}
+                aria-pressed={settings.themeMode === 'dark'}
+                className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  settings.themeMode === 'dark'
+                    ? 'bg-[#24B32B] text-white'
+                    : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
+                }`}
+              >
+                <Moon className="h-4 w-4" aria-hidden="true" />
+                <span>{t.settings.darkMode}</span>
+              </button>
+            </div>
+          </div>
+
           <label className="flex items-center justify-between rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 py-3 text-sm font-medium text-[#24262B] cursor-pointer">
-            <span>High-Contrast Mode</span>
+            <span>{t.settings.highContrastMode}</span>
             <input
               type="checkbox"
               checked={settings.highContrast}
@@ -374,7 +426,7 @@ export default function SettingsPage() {
           </label>
 
           <label className="flex items-center justify-between rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 py-3 text-sm font-medium text-[#24262B] cursor-pointer">
-            <span>Reduced Motion</span>
+            <span>{t.settings.reducedMotion}</span>
             <input
               type="checkbox"
               checked={settings.reducedMotion}
@@ -384,34 +436,40 @@ export default function SettingsPage() {
           </label>
 
           <div>
-            <p className="text-xs font-semibold text-[#777D87] mb-1.5">Global Text Size</p>
+            <p className="text-xs font-semibold text-[#777D87] mb-1.5">{t.settings.globalTextSize}</p>
             <div className="grid grid-cols-3 gap-2">
-              {(['normal', 'large', 'xlarge'] as const).map((sz) => (
+              {(
+                [
+                  { id: 'normal' as const, label: t.settings.textNormal },
+                  { id: 'large' as const, label: t.settings.textLarge },
+                  { id: 'xlarge' as const, label: t.settings.textXlarge },
+                ]
+              ).map((sz) => (
                 <button
-                  key={sz}
+                  key={sz.id}
                   type="button"
-                  onClick={() => updateSettings({ textSize: sz })}
-                  aria-pressed={settings.textSize === sz}
-                  className={`rounded-xl py-2.5 text-xs font-semibold capitalize transition-colors ${
-                    settings.textSize === sz
+                  onClick={() => updateSettings({ textSize: sz.id })}
+                  aria-pressed={settings.textSize === sz.id}
+                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    settings.textSize === sz.id
                       ? 'bg-[#24B32B] text-white'
                       : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                   }`}
                 >
-                  {sz}
+                  {sz.label}
                 </button>
               ))}
             </div>
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-[#777D87] mb-1.5">Interface Font</p>
+            <p className="text-xs font-semibold text-[#777D87] mb-1.5">{t.settings.interfaceFont}</p>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'default', label: 'Default' },
-                  { id: 'lexend', label: 'Lexend' },
-                  { id: 'dyslexic', label: 'Wide Dyslexia' },
+                  { id: 'default', label: t.settings.fontDefault },
+                  { id: 'lexend', label: t.settings.fontLexend },
+                  { id: 'dyslexic', label: t.settings.fontDyslexic },
                 ] as Array<{ id: FontPreference; label: string }>
               ).map((f) => (
                 <button
@@ -419,7 +477,7 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => updateSettings({ fontPreference: f.id })}
                   aria-pressed={settings.fontPreference === f.id}
-                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
                     settings.fontPreference === f.id
                       ? 'bg-[#24B32B] text-white'
                       : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
@@ -432,27 +490,27 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-[#777D87] mb-1.5">Reading Theme</p>
+            <p className="text-xs font-semibold text-[#777D87] mb-1.5">{t.settings.readingTheme}</p>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'warm-cream', label: 'Warm Cream' },
-                  { id: 'pale-blue', label: 'Pale Blue' },
-                  { id: 'dark-mode', label: 'Charcoal Dark' },
+                  { id: 'warm-cream', label: t.settings.warmCream },
+                  { id: 'pale-blue', label: t.settings.paleBlue },
+                  { id: 'dark-mode', label: t.settings.charcoalDark },
                 ] as Array<{ id: ReadingTheme; label: string }>
-              ).map((t) => (
+              ).map((rt) => (
                 <button
-                  key={t.id}
+                  key={rt.id}
                   type="button"
-                  onClick={() => updateReading({ theme: t.id })}
-                  aria-pressed={settings.reading.theme === t.id}
-                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors ${
-                    settings.reading.theme === t.id
+                  onClick={() => updateReading({ theme: rt.id })}
+                  aria-pressed={settings.reading.theme === rt.id}
+                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    settings.reading.theme === rt.id
                       ? 'bg-[#24B32B] text-white'
                       : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                   }`}
                 >
-                  {t.label}
+                  {rt.label}
                 </button>
               ))}
             </div>
@@ -463,16 +521,16 @@ export default function SettingsPage() {
         <section className="space-y-6">
           <div className="surface-card rounded-2xl p-6 space-y-4">
             <h2 className="font-display text-lg font-bold text-[#24262B]">
-              Camera & Microphone Check
+              {t.settings.cameraMicSection}
             </h2>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5">
-                <p className="font-medium text-[#777D87]">Camera</p>
+                <p className="font-medium text-[#777D87]">{t.settings.camera}</p>
                 <p className="mt-0.5 font-mono font-semibold capitalize text-[#24262B]">{camPerm}</p>
               </div>
               <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5">
-                <p className="font-medium text-[#777D87]">Microphone</p>
+                <p className="font-medium text-[#777D87]">{t.settings.microphone}</p>
                 <p className="mt-0.5 font-mono font-semibold capitalize text-[#24262B]">{micPerm}</p>
               </div>
             </div>
@@ -484,7 +542,7 @@ export default function SettingsPage() {
                 className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
               >
                 {testingCamera ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
-                <span>{testingCamera ? 'Stop Camera' : 'Test Camera'}</span>
+                <span>{testingCamera ? t.settings.stopCamera : t.settings.testCamera}</span>
               </button>
 
               <button
@@ -493,7 +551,7 @@ export default function SettingsPage() {
                 className="btn-ac btn-ac-secondary btn-ac-sm px-4 text-xs"
               >
                 {testingMic ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                <span>{testingMic ? 'Stop Mic' : 'Test Microphone'}</span>
+                <span>{testingMic ? t.settings.stopMic : t.settings.testMicrophone}</span>
               </button>
             </div>
 
@@ -502,7 +560,7 @@ export default function SettingsPage() {
                 {cameraDevices.length > 1 && (
                   <div className="flex items-center gap-2">
                     <label htmlFor="settings-cam-select" className="text-xs font-semibold text-[#777D87] whitespace-nowrap">
-                      Camera:
+                      {t.settings.camera}:
                     </label>
                     <select
                       id="settings-cam-select"
@@ -528,7 +586,7 @@ export default function SettingsPage() {
                 />
                 {activeCameraLabel && (
                   <p className="font-mono text-[11px] text-[#777D87]">
-                    Active camera: <span className="text-[#24262B]">{activeCameraLabel}</span>
+                    {t.settings.activeCamera}: <span className="text-[#24262B]">{activeCameraLabel}</span>
                   </p>
                 )}
               </div>
@@ -536,7 +594,7 @@ export default function SettingsPage() {
 
             {testingMic && (
               <div className="space-y-1">
-                <p className="text-xs font-semibold text-[#24262B]">Live Microphone Level</p>
+                <p className="text-xs font-semibold text-[#24262B]">{t.settings.liveMicLevel}</p>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E2E8EC]">
                   <div
                     className="h-full bg-[#24B32B] transition-all duration-75"
@@ -555,17 +613,17 @@ export default function SettingsPage() {
 
           <div className="surface-card rounded-2xl p-6 space-y-4">
             <h2 className="font-display text-lg font-bold text-[#24262B]">
-              Quick Profiles & App Install
+              {t.settings.profilesPwaSection}
             </h2>
 
             <div className="flex flex-wrap gap-2">
               {(
                 [
-                  { id: 'blind', label: 'Blind / Vision' },
-                  { id: 'deaf', label: 'Deaf / Sign' },
-                  { id: 'dyslexia', label: 'Dyslexia / Reading' },
-                  { id: 'speech', label: 'Speech Assist' },
-                  { id: 'multiple', label: 'Multiple Needs' },
+                  { id: 'blind', label: t.landing.profileTitles.blind },
+                  { id: 'deaf', label: t.landing.profileTitles.deaf },
+                  { id: 'dyslexia', label: t.landing.profileTitles.dyslexia },
+                  { id: 'speech', label: t.landing.profileTitles.speech },
+                  { id: 'multiple', label: t.landing.profileTitles.multiple },
                 ] as Array<{ id: AccessibilityProfile; label: string }>
               ).map((prof) => (
                 <button
@@ -575,7 +633,7 @@ export default function SettingsPage() {
                     const route = applyProfilePreset(prof.id);
                     navigate(route);
                   }}
-                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                     settings.selectedProfile === prof.id
                       ? 'bg-[#24B32B] text-white'
                       : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
@@ -588,17 +646,17 @@ export default function SettingsPage() {
 
             <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-bold text-[#24262B]">Install App (PWA)</p>
+                <p className="text-xs font-bold text-[#24262B]">{t.settings.installApp}</p>
                 <p className="mt-0.5 text-xs text-[#777D87]">
                   {isInstalled
-                    ? 'Running in standalone app mode.'
-                    : 'Install on your home screen for quick offline access.'}
+                    ? t.settings.standaloneDesc
+                    : t.settings.installDesc}
                 </p>
               </div>
               {isInstalled ? (
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#168C24]">
                   <CheckCircle2 className="h-4 w-4 text-[#24B32B]" />
-                  Installed
+                  {t.settings.installed}
                 </span>
               ) : (
                 <PWAInstallButton />

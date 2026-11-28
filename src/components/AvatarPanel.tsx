@@ -16,9 +16,12 @@ import { QuickPhraseIcon } from './VisualIcons';
 import { QUICK_VISUAL_PHRASES, type QuickVisualPhrase } from '../sign/signEngine';
 import {
   isSpeechRecognitionSupported,
+  mapSpokenLanguageToBcp47,
   startSpeechRecognition,
   type SpeechSessionHandle,
 } from '../services/speechService';
+import { useSettings } from '../context/SettingsContext';
+import { getUiStrings } from '../i18n/translations';
 import type {
   CompiledSignSequence,
   PlaybackStatus,
@@ -34,6 +37,7 @@ interface AvatarPanelProps {
   sequence: CompiledSignSequence | null;
   status: PlaybackStatus;
   playbackTime: number;
+  playbackRunId?: number;
   activeGloss: string | null;
   activeIndex: number;
   speed: number;
@@ -60,6 +64,7 @@ export default function AvatarPanel({
   sequence,
   status,
   playbackTime,
+  playbackRunId = 0,
   activeGloss,
   activeIndex,
   speed,
@@ -80,6 +85,8 @@ export default function AvatarPanel({
   appearance = 'female',
   onAppearanceChange,
 }: AvatarPanelProps) {
+  const { settings } = useSettings();
+  const t = getUiStrings(settings.appLanguage);
   const [inputText, setInputText] = useState('');
   const [isListening, setIsListening] = useState(false);
   const [speechError, setSpeechError] = useState<string | null>(null);
@@ -114,6 +121,7 @@ export default function AvatarPanel({
 
     setSpeechError(null);
     const session = startSpeechRecognition({
+      lang: mapSpokenLanguageToBcp47(settings.speechLanguage),
       onInterim: (transcript) => {
         setInputText(transcript);
       },
@@ -135,7 +143,7 @@ export default function AvatarPanel({
       speechSessionRef.current = session;
       setIsListening(true);
     }
-  }, [isListening, onSubmitText]);
+  }, [isListening, onSubmitText, settings.speechLanguage]);
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,7 +189,7 @@ export default function AvatarPanel({
           fallback={
             <div className="flex h-full w-full flex-col items-center justify-center bg-[#292B31] text-white/75">
               <div className="h-10 w-10 rounded-full border-2 border-[#24B32B] border-t-transparent animate-spin" />
-              <p className="mt-3 text-sm font-medium">Loading 3D sign interpreter...</p>
+              <p className="mt-3 text-sm font-medium">{t.twoWay.loadingAvatar}</p>
             </div>
           }
         >
@@ -189,6 +197,7 @@ export default function AvatarPanel({
             sequence={sequence}
             status={status}
             playbackTime={playbackTime}
+            playbackRunId={playbackRunId}
             speed={speed}
             cameraPreset={cameraPreset}
             isFullScreen={isFullScreen}
@@ -203,7 +212,7 @@ export default function AvatarPanel({
           {isTranslating ? (
             <div className="inline-flex items-center gap-2 rounded-xl bg-[#292B31]/92 border border-white/10 px-3.5 py-2 text-sm font-medium text-white">
               <span className="h-3.5 w-3.5 rounded-full border-2 border-[#24B32B] border-t-transparent animate-spin" />
-              <span>Translating to {signLanguage}...</span>
+              <span>{t.twoWay.translatingTo(signLanguage)}</span>
             </div>
           ) : activeGloss ? (
             <div className="rounded-xl bg-[#292B31]/90 border border-white/10 px-4 py-2 text-white">
@@ -237,13 +246,13 @@ export default function AvatarPanel({
                   type="button"
                   onClick={() => onAppearanceChange(gender)}
                   aria-pressed={appearance === gender}
-                  className={`h-9 rounded-lg px-2.5 text-xs font-semibold capitalize transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`h-9 rounded-lg px-2.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     appearance === gender
                       ? 'bg-[#24B32B] text-white'
                       : 'text-white/75 hover:text-white'
                   }`}
                 >
-                  {gender}
+                  {gender === 'female' ? t.common.female : t.common.male}
                 </button>
               ))}
             </div>
@@ -298,30 +307,34 @@ export default function AvatarPanel({
                   <button
                     type="button"
                     onClick={onPause}
-                    aria-label="Pause signing"
+                    data-testid="avatar-pause-btn"
+                    aria-label={t.common.pause}
                     className="btn-ac btn-ac-dark-outline btn-ac-sm px-4 text-sm whitespace-nowrap"
                   >
                     <Pause className="h-4 w-4" />
-                    <span>Pause</span>
+                    <span>{t.common.pause}</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onPlay}
+                    data-testid="avatar-play-btn"
                     disabled={!sequence || sequence.items.length === 0}
-                    aria-label={status === 'paused' ? 'Resume signing' : 'Play signing'}
+                    aria-label={status === 'paused' ? t.common.resume : t.common.play}
                     className="btn-ac btn-ac-primary btn-ac-sm px-4 text-sm whitespace-nowrap"
                   >
                     <Play className="h-4 w-4" />
-                    <span>{status === 'paused' ? 'Resume' : 'Play'}</span>
+                    <span>{status === 'paused' ? t.common.resume : t.common.play}</span>
                   </button>
                 )}
 
                 <button
                   type="button"
                   onClick={onReplay}
+                  data-testid="avatar-replay-btn"
                   disabled={!sequence || sequence.items.length === 0}
                   aria-label="Replay sign sequence"
+                  title={t.common.replay}
                   className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <RotateCcw className="h-4 w-4" />
@@ -330,8 +343,10 @@ export default function AvatarPanel({
                 <button
                   type="button"
                   onClick={onStop}
+                  data-testid="avatar-stop-btn"
                   disabled={!sequence || (status === 'idle' && playbackTime === 0)}
                   aria-label="Stop signing"
+                  title={t.common.stop}
                   className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <Square className="h-4 w-4" />
@@ -350,7 +365,10 @@ export default function AvatarPanel({
                   aria-label="Signing playback progress"
                   className="h-2 w-full cursor-pointer accent-[#24B32B] disabled:opacity-40"
                 />
-                <span className="font-mono text-xs tabular-nums text-white/75 whitespace-nowrap">
+                <span
+                  data-testid="avatar-time-display"
+                  className="font-mono text-xs tabular-nums text-white/75 whitespace-nowrap"
+                >
                   {playbackTime.toFixed(1)}s / {(sequence?.totalDuration ?? 0).toFixed(1)}s
                 </span>
               </div>
@@ -401,7 +419,7 @@ export default function AvatarPanel({
               }`}
             >
               {isListening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
-              <span>{isListening ? 'Listening...' : 'Speak Now'}</span>
+              <span>{isListening ? t.common.listening : t.common.speakNow}</span>
             </button>
 
             <div className="relative flex flex-1 items-center">
@@ -415,8 +433,8 @@ export default function AvatarPanel({
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder={
                   isListening
-                    ? 'Listening to your voice...'
-                    : `Speak or type any sentence to sign in ${signLanguage}...`
+                    ? t.twoWay.listeningPlaceholder
+                    : t.twoWay.speakInputPlaceholder(signLanguage)
                 }
                 maxLength={500}
                 className="h-14 w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 pr-14 text-base text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:ring-2 focus:ring-[#24B32B]/20 focus:outline-none transition-colors"
@@ -443,14 +461,14 @@ export default function AvatarPanel({
 
           {!speechSupported && !speechError && (
             <p className="text-xs text-[#777D87]">
-              Voice input is unavailable in this browser; type any sentence or tap a visual phrase below.
+              {t.twoWay.voiceUnavailableNote}
             </p>
           )}
 
           {/* One-tap Visual Verified Phrases */}
           <div>
             <p className="mb-2.5 text-xs font-semibold text-[#777D87]">
-              Instant verified signs · Tap to sign immediately
+              {t.twoWay.quickSignsHeading}
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {QUICK_VISUAL_PHRASES.map((phrase) => (
