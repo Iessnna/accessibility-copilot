@@ -182,8 +182,8 @@ async function startServer() {
         visionMode === 'safety'
           ? 'MODE: SAFETY AWARENESS. Focus strictly on immediate hazards, obstacles in the walking path (chairs, tables, stairs, curbs, poles, hanging objects, vehicles, doorways, people approaching), and uneven surfaces. Start with "Saavdhaan!" / "Caution:" when an obstacle is near.'
           : visionMode === 'explore'
-            ? 'MODE: EXPLORE ENVIRONMENT. Give a rich, well-organized 4 to 6 sentence spatial tour covering layout, people, furniture, doors, signs, readable text, and lighting—still starting with any immediate nearby obstacle.'
-            : 'MODE: QUICK DESCRIBE. Give a super concise, immediately useful 2 to 3 sentence spoken summary: hazards first, then main objects/people and their relative position.';
+            ? 'MODE: COMPLETE ACCURATE SCAN. Carefully inspect the entire image and report with maximum accuracy every clearly visible main object, item name/brand/color, exact readable printed text or labels if present, people, and their exact relative position (left, center, right, near, far), starting with any immediate obstacle. Give a clear, natural 3 to 5 sentence spoken report.'
+            : 'MODE: QUICK DESCRIBE. Give a clear, accurate 2 to 3 sentence spoken summary: hazards first, then the exact main objects, readable labels/text, and their relative position.';
 
       const response = await generateContentResilient(ai, {
         contents: {
@@ -191,18 +191,21 @@ async function startServer() {
             { inlineData: image },
             {
               text: [
-                'You are Vision Assistant in Accessibility Copilot helping a blind or low-vision user understand what is in front of them.',
+                'You are Vision Assistant in Accessibility Copilot helping a blind or low-vision user understand what is in front of them with maximum factual accuracy.',
                 languageResponseGuidance(language),
                 modeInstructions,
                 cvContext
-                  ? `On-device COCO-SSD object detections from this exact frame (use as spatial grounding, verify against the image, and add doors/stairs/pillars/signs that COCO-SSD does not detect):\n${cvContext}`
+                  ? `On-device COCO-SSD object detections from this exact frame (verify strictly against the actual image before mentioning—never blindly copy a wrong detection, and add any real objects, brands, text, doors, stairs, or signs that COCO-SSD missed):\n${cvContext}`
                   : '',
                 isLowLight
                   ? 'NOTE: Local camera telemetry indicates low lighting in this frame—explicitly mention if parts of the scene are too dark to confirm safely.'
                   : '',
-                'Prioritization order: 1) Immediate hazards, 2) Nearby obstacles, 3) Important objects/doors/stairs, 4) People, 5) Text and signs, 6) General environment.',
-                'Use honest relative positions (directly in front, slightly to the left, on the right, above, below) and approximate distance words ONLY (near / medium distance / far). NEVER invent exact distances in metres or feet.',
-                'NEVER claim a road or path is completely safe based on a single camera frame. Clearly communicate uncertainty if anything is blurry, dark, or occluded.',
+                'STRICT ACCURACY RULES:',
+                '1) State ONLY what is 100% clearly visible in this image. Never guess, invent, or assume unseen items or text.',
+                '2) If an object is held up close to the camera (e.g., bottle, medicine, phone, book, currency, food packet, ID card, laptop), identify it specifically by name, color, and any clearly legible text on it.',
+                '3) Use honest relative positions (directly in front, left, right, near, medium distance, far). Never invent exact measurements in metres or feet.',
+                '4) If parts of the image are blurry, dark, or out of focus, honestly say so and suggest holding the camera steady.',
+                '5) Plain spoken text ONLY — no emojis, no markdown asterisks, no bullet symbols.',
               ]
                 .filter(Boolean)
                 .join('\n'),
@@ -295,11 +298,11 @@ async function startServer() {
             { inlineData: image },
             {
               text: [
-                'You are Vision Assistant answering a blind or low-vision user’s question about this camera image.',
+                'You are Vision Assistant answering a blind or low-vision user’s question about this scanned camera image with maximum factual accuracy.',
                 languageResponseGuidance(language),
-                `User question: "${question}"`,
-                'CRITICAL RULE: Answer ONLY using information clearly supported by the image. If the answer cannot be confirmed from the image, state honestly that you cannot see it clearly and suggest adjusting the camera angle.',
-                'Keep the answer direct, calm, and easy to hear aloud (1 to 3 sentences).',
+                `User request or question: "${question}"`,
+                'CRITICAL RULES: Answer ONLY using information clearly visible in the image. Read any relevant printed text, brand names, colors, counts, and positions accurately. If the answer cannot be confirmed clearly from the image, state honestly that it is not clearly visible and suggest adjusting the camera angle.',
+                'Keep the answer direct, calm, and plain spoken text (1 to 4 sentences, zero emojis, zero markdown symbols).',
               ].join('\n'),
             },
           ],

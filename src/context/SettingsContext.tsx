@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   speechRate: 0.95,
   speechVolume: 1.0,
   autoSpeak: true,
+  voiceAssistantEnabled: true,
   highContrast: false,
   textSize: 'normal',
   fontPreference: 'default',
@@ -68,6 +69,7 @@ function loadInitialSettings(): AppSettings {
         appLanguage: normalizeAppLanguage(parsed.appLanguage),
         aiLanguage: normalizeAppLanguage(parsed.aiLanguage),
         speechLanguage: normalizeAppLanguage(parsed.speechLanguage),
+        voiceAssistantEnabled: parsed.voiceAssistantEnabled !== false,
         themeMode: normalizeThemeMode(parsed.themeMode),
         selectedProfiles: Array.isArray(parsed.selectedProfiles)
           ? parsed.selectedProfiles
@@ -91,6 +93,7 @@ function loadInitialSettings(): AppSettings {
       appLanguage: 'hinglish',
       aiLanguage: 'hinglish',
       speechLanguage: 'hinglish',
+      voiceAssistantEnabled: legacy.voiceAssistantEnabled !== false,
       themeMode: normalizeThemeMode(legacy.themeMode),
       selectedProfiles: Array.isArray(legacy.selectedProfiles)
         ? legacy.selectedProfiles

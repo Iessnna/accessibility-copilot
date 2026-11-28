@@ -274,6 +274,30 @@ export default function SettingsPage() {
             </p>
           </div>
 
+          <label className="flex items-start justify-between gap-4 rounded-xl border border-[#24B32B]/40 bg-[#E8F6E8]/70 px-4 py-3.5 text-sm font-medium text-[#24262B] cursor-pointer">
+            <span className="space-y-0.5">
+              <span className="block font-semibold text-[#24262B]">
+                {t.settings.liveVoiceAssistant}
+              </span>
+              <span className="block text-xs font-normal text-[#777D87]">
+                {t.settings.liveVoiceAssistantDesc}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              data-testid="settings-voice-assistant-toggle"
+              checked={settings.voiceAssistantEnabled}
+              onChange={(e) => {
+                const enabled = e.target.checked;
+                if (!enabled) {
+                  speech.stop();
+                }
+                updateSettings({ voiceAssistantEnabled: enabled });
+              }}
+              className="mt-1 h-4.5 w-4.5 shrink-0 accent-[#24B32B]"
+            />
+          </label>
+
           <label className="flex items-center justify-between rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 py-3 text-sm font-medium text-[#24262B] cursor-pointer">
             <span>{t.settings.autoSpeakResponses}</span>
             <input

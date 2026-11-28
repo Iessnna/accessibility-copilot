@@ -43,6 +43,7 @@ export interface AppSettings {
   speechRate: number; // 0.6..1.6
   speechVolume: number; // 0.2..1.0
   autoSpeak: boolean;
+  voiceAssistantEnabled: boolean;
   highContrast: boolean;
   textSize: 'normal' | 'large' | 'xlarge';
   fontPreference: FontPreference;

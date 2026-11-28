@@ -10,6 +10,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { BrandMarkIcon } from './AccessibilityIllustrations';
+import LiveVoiceAssistantBar from './LiveVoiceAssistantBar';
 import { OfflineIndicator, PWAInstallButton } from './PWAControls';
 import { useSettings } from '../context/SettingsContext';
 import { useSpeechSynthesis } from '../hooks/useSpeechSynthesis';
@@ -213,6 +214,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </div>
       </nav>
 
+      <LiveVoiceAssistantBar />
       <OfflineIndicator />
     </div>
   );

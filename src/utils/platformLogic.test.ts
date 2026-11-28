@@ -36,6 +36,12 @@ import {
   normalizeAppLanguage,
   UI_TRANSLATIONS,
 } from '../i18n/translations.ts';
+import {
+  buildVisionSpokenReport,
+  matchStartupVoiceOption,
+  matchVisionVoiceCommand,
+  STARTUP_ASSISTANT_OPTIONS,
+} from './voiceAssistantLogic.ts';
 
 test('onboarding intent classifier understands Hinglish, Hindi, and English utterances', () => {
   const blindHi = classifyOnboardingIntent('Mujhe dikhai nahi deta');
@@ -365,4 +371,61 @@ test('App language defaults to Hinglish and supports Hindi and English with full
   }
   assert.ok(hl.settings.hinglishOption === 'Hinglish');
 });
+
+test('Startup voice assistant matches all 3 options cleanly in Hinglish, Hindi, and English', () => {
+  assert.equal(STARTUP_ASSISTANT_OPTIONS.length, 3);
+
+  // Option 1 -> Vision
+  assert.equal(matchStartupVoiceOption('mujhe aas paas ki chize dekhni hai')?.route, '/vision');
+  assert.equal(matchStartupVoiceOption('मुझे अपने आसपास की चीज़ें देखनी हैं')?.route, '/vision');
+  assert.equal(matchStartupVoiceOption('pehla')?.route, '/vision');
+  assert.equal(matchStartupVoiceOption('1')?.route, '/vision');
+
+  // Option 2 -> Hearing & Speech (Two-Way)
+  assert.equal(matchStartupVoiceOption('mujhe sunne aur bolne me pareshani hai')?.route, '/two-way');
+  assert.equal(matchStartupVoiceOption('सुनने और बोलने में परेशानी है')?.route, '/two-way');
+  assert.equal(matchStartupVoiceOption('dusra')?.route, '/two-way');
+  assert.equal(matchStartupVoiceOption('2')?.route, '/two-way');
+
+  // Option 3 -> Dyslexia (Reading)
+  assert.equal(matchStartupVoiceOption('likhne aur samajhne me problem aati hai')?.route, '/reading');
+  assert.equal(matchStartupVoiceOption('लिखने और समझने में समस्या है')?.route, '/reading');
+  assert.equal(matchStartupVoiceOption('tisra')?.route, '/reading');
+  assert.equal(matchStartupVoiceOption('3')?.route, '/reading');
+
+  // Unrecognized utterance does not redirect blindly
+  assert.equal(matchStartupVoiceOption('kal ka mausam kaisa rahega'), null);
+});
+
+test('Vision voice command matcher and spoken report echo user request cleanly without emojis', () => {
+  assert.equal(matchVisionVoiceCommand('scan karo', 'hinglish').type, 'scan');
+  assert.equal(matchVisionVoiceCommand('स्कैन करो', 'hindi').type, 'scan');
+  assert.equal(matchVisionVoiceCommand('dobara batao', 'hinglish').type, 'repeat');
+  assert.equal(matchVisionVoiceCommand('ruk jao', 'hinglish').type, 'stop');
+
+  const askIntent = matchVisionVoiceCommand('is bottle par kya likha hai', 'hinglish');
+  assert.equal(askIntent.type, 'ask');
+  if (askIntent.type === 'ask') {
+    assert.equal(askIntent.question, 'is bottle par kya likha hai');
+  }
+
+  const report = buildVisionSpokenReport({
+    userRequest: 'is bottle par kya likha hai',
+    isSpecificQuestion: true,
+    description: 'Saamne ek neeli paani ki bottle hai jis par Bisleri likha hai.',
+    language: 'hinglish',
+  });
+  assert.ok(report.includes('is bottle par kya likha hai'));
+  assert.ok(report.includes('Bisleri'));
+
+  const generalReport = buildVisionSpokenReport({
+    userRequest: 'Aas-paas ki cheezein scan karein',
+    isSpecificQuestion: false,
+    description: 'Saamne ek mez aur kursi hai.',
+    language: 'hinglish',
+  });
+  assert.ok(generalReport.includes('aas-paas ki cheezein scan'));
+  assert.ok(generalReport.includes('mez aur kursi'));
+});
+
 

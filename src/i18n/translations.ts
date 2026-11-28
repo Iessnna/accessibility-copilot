@@ -138,6 +138,8 @@ export interface UiStrings {
     nativeHindiReady: string;
     cloudHindiActive: string;
     cloudHindiNote: string;
+    liveVoiceAssistant: string;
+    liveVoiceAssistantDesc: string;
     autoSpeakResponses: string;
     preferredBrowserVoice: string;
     autoBestVoice: string;
@@ -369,6 +371,9 @@ const ENGLISH_STRINGS: UiStrings = {
     cloudHindiActive: 'Gemini Neural Hindi Active',
     cloudHindiNote:
       'No native Hindi (hi-IN) browser voice found on this device. Accessibility Copilot automatically uses natural Indian Hindi cloud speech so audio always works clearly.',
+    liveVoiceAssistant: 'Live Voice Assistant (Always Active on Start)',
+    liveVoiceAssistantDesc:
+      'Automatically greets you when the website opens, asks what help you need, listens for your reply, and guides you in Vision mode.',
     autoSpeakResponses: 'Auto-Speak AI Responses',
     preferredBrowserVoice: 'Preferred Browser Voice',
     autoBestVoice: 'Automatic Best Indian Hindi / English Match',
@@ -605,6 +610,9 @@ const HINDI_STRINGS: UiStrings = {
     cloudHindiActive: 'Gemini न्यूरल हिंदी सक्रिय',
     cloudHindiNote:
       'इस डिवाइस पर नेटिव हिंदी (hi-IN) ब्राउज़र आवाज़ नहीं मिली। एक्सेसिबिलिटी कोपायलट स्वचालित रूप से स्पष्ट भारतीय हिंदी क्लाउड आवाज़ का उपयोग करता है।',
+    liveVoiceAssistant: 'लाइव वॉइस असिस्टेंट (शुरू होते ही सक्रिय)',
+    liveVoiceAssistantDesc:
+      'वेबसाइट खुलते ही बोलकर पूछता है कि आपको कैसी मदद चाहिए, आपका जवाब सुनता है और विज़न मोड में स्कैन करके बोलकर बताता है।',
     autoSpeakResponses: 'AI उत्तर अपने-आप बोलें',
     preferredBrowserVoice: 'पसंदीदा ब्राउज़र आवाज़',
     autoBestVoice: 'स्वचालित सर्वश्रेष्ठ भारतीय हिंदी / अंग्रेज़ी आवाज़',
@@ -841,6 +849,9 @@ const HINGLISH_STRINGS: UiStrings = {
     cloudHindiActive: 'Gemini Neural Hindi Active',
     cloudHindiNote:
       'Is device par native Hindi (hi-IN) browser voice nahi mili. Accessibility Copilot automatically natural Indian cloud speech use karta hai.',
+    liveVoiceAssistant: 'Live Voice Assistant (By Default On)',
+    liveVoiceAssistantDesc:
+      'Website khulte hi bolkar poochta hai ki aapko kis type ki help chahiye, aapka jawab sunta hai aur Vision tab mein scan karke bolkar batata hai.',
     autoSpeakResponses: 'AI Responses Auto-Speak Karein',
     preferredBrowserVoice: 'Preferred Browser Voice',
     autoBestVoice: 'Automatic Best Indian Hindi / English Voice',
