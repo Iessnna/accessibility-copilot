@@ -1,0 +1,6 @@
+{
+  "name": "Accessibility Copilot — Two-Way Sign Communication",
+  "description": "Visual-first two-way sign language bridge connecting speech and text to a realistic 3D signing avatar, and live camera sign recognition to spoken audio.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

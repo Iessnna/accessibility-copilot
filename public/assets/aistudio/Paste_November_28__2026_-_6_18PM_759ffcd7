@@ -1,0 +1,1376 @@
+# ACCESSIBILITY COPILOT – ADVANCED PRODUCT UPGRADE
+
+## ROLE
+
+Act as a Principal AI Engineer, Senior Full-Stack Developer, Computer Vision Engineer, Machine Learning Engineer, NLP Specialist, 3D Graphics Engineer, Accessibility Researcher and Premium UI/UX Designer.
+
+You are upgrading an existing application called:
+
+ACCESSIBILITY COPILOT
+
+Theme: Generative AI for a Better World.
+
+Your responsibility is to transform the existing application into a highly intelligent, accurate, accessible and visually distinctive AI-powered platform.
+
+IMPORTANT:
+
+This is an existing project.
+
+First inspect the complete existing codebase, understand its architecture and identify all current features.
+
+Do not start a new project.
+
+Do not remove existing functionality.
+
+Do not focus exclusively on Sign Language.
+
+Preserve all working features and improve the complete application.
+
+The final application must have a unified experience with fully integrated AI capabilities.
+
+---
+
+# 1. COMPLETE EXISTING PROJECT AUDIT
+
+Before modifying code:
+
+1. Inspect the complete project structure.
+2. Inspect all frontend components and pages.
+3. Inspect all backend routes and services.
+4. Inspect Gemini integrations.
+5. Inspect camera functionality.
+6. Inspect speech recognition and speech synthesis.
+7. Inspect existing sign-language functionality.
+8. Inspect all existing AI prompts.
+9. Inspect the current landing page.
+10. Inspect the existing design system.
+11. Identify broken functionality and incomplete integrations.
+
+Create a feature audit:
+
+- Fully working.
+- Partially working.
+- Not implemented.
+- Broken.
+- Needs improvement.
+
+After the audit, create an implementation checklist.
+
+Do not simply create new UI components without connecting them to actual functionality.
+
+---
+
+# 2. VISION ASSISTANT – ADVANCED AI CAMERA SYSTEM
+
+## MOST IMPORTANT UPGRADE
+
+The current camera-based Vision Assistant is not sufficiently reliable.
+
+Completely improve this module.
+
+The objective is to create an intelligent visual assistant that helps blind and low-vision users understand their surroundings through accurate computer vision and natural spoken guidance.
+
+It should feel like a personal AI companion that can see, understand and explain the environment.
+
+## 2.1 Live Camera System
+
+Implement a robust camera interface.
+
+Requirements:
+
+- Live camera preview.
+- Front and rear camera switching.
+- Full-screen camera.
+- Camera permission management.
+- Automatic camera cleanup.
+- Capture frame.
+- Continuous visual assistance.
+- Pause and resume.
+- Clear camera status.
+
+Use getUserMedia properly.
+
+Handle mobile camera permissions and unsupported browsers.
+
+Do not repeatedly initialize the camera unnecessarily.
+
+## 2.2 Advanced Object Detection
+
+Do not rely exclusively on Gemini image descriptions.
+
+Integrate an actual computer-vision pipeline using suitable pretrained models.
+
+Evaluate suitable technologies such as:
+
+- YOLO for object detection.
+- TensorFlow.js or ONNX Runtime for browser-side inference.
+- MediaPipe for relevant vision tasks.
+- Depth estimation models for approximate relative distance.
+- OCR for text extraction.
+- Gemini multimodal AI for scene understanding and contextual explanations.
+
+Select models according to device performance, licensing, accuracy and browser compatibility.
+
+Do not install unnecessary overlapping models.
+
+### Object Detection Requirements
+
+Identify objects such as:
+
+- People.
+- Vehicles.
+- Cars.
+- Motorcycles.
+- Bicycles.
+- Buses.
+- Trucks.
+- Chairs.
+- Tables.
+- Doors.
+- Windows.
+- Stairs.
+- Walls.
+- Pillars.
+- Bags.
+- Luggage.
+- Trees.
+- Animals.
+- Traffic signals.
+- Road obstacles.
+- Signs.
+- Furniture.
+- Everyday objects.
+
+Use object detection bounding boxes and confidence scores internally.
+
+Avoid displaying confusing technical bounding boxes to blind users unless a visual debugging mode is enabled.
+
+## 2.3 Relative Position Understanding
+
+The system should identify where detected objects are located.
+
+Examples:
+
+- Directly in front.
+- Slightly to the left.
+- On the right.
+- Near the user.
+- Farther ahead.
+- Above.
+- Below.
+
+Use camera geometry and suitable vision models.
+
+Do not infer physical positions that cannot be supported by the camera data.
+
+## 2.4 Distance Estimation
+
+Implement approximate distance estimation only when a suitable depth-estimation system is available.
+
+Distinguish:
+
+- Near.
+- Medium distance.
+- Far.
+
+If calibrated metric depth is unavailable, never invent an exact distance in metres.
+
+Use phrases such as:
+
+"Ek object aapke saamne nazdeek dikh raha hai."
+
+Clearly distinguish estimated distance from measured distance.
+
+## 2.5 Obstacle and Safety Awareness
+
+Prioritize obstacles and potentially dangerous surroundings.
+
+Examples:
+
+- Person walking in front.
+- Chair blocking the path.
+- Staircase ahead.
+- Vehicle approaching.
+- Road crossing.
+- Doorway.
+- Hanging obstacle.
+- Object lying on the ground.
+
+The assistant should prioritize information based on potential safety relevance.
+
+Example:
+
+" सावधान! Aapke saamne thodi door ek kursi rakhi hui hai."
+
+Another example:
+
+" Aapke right side par seedhiyan dikh rahi hain."
+
+Do not claim reliable collision prediction or autonomous navigation unless a validated system supports it.
+
+The system must clearly communicate uncertainty.
+
+It must never claim that a road is completely safe based only on a single camera frame.
+
+## 2.6 Contextual Scene Understanding
+
+Combine object detection with Gemini multimodal reasoning.
+
+Pipeline:
+
+Camera
+↓
+Frame Capture
+↓
+Object Detection
+↓
+Relative Position Analysis
+↓
+OCR / Depth Estimation
+↓
+Gemini Scene Understanding
+↓
+Contextual Response
+↓
+Hindi Text-to-Speech.
+
+The final response should be short and useful.
+
+Do not overwhelm the user with unnecessary object descriptions.
+
+Prioritize:
+
+1. Immediate hazards.
+2. Nearby obstacles.
+3. Important objects.
+4. People.
+5. Text and signs.
+6. General environment.
+
+## 2.7 Multiple Vision Modes
+
+Create four modes:
+
+### A. Quick Describe
+
+One tap to understand the current surroundings.
+
+### B. Explore Environment
+
+Detailed explanation of visible objects and surroundings.
+
+### C. Read Text
+
+Recognize and read:
+
+- Street signs.
+- Documents.
+- Books.
+- Product labels.
+- Medicine labels.
+- Menus.
+- Notices.
+
+### D. Safety Awareness
+
+Prioritize potential obstacles and safety-relevant observations.
+
+Each mode must have an understandable interface.
+
+## 2.8 Continuous Assistance
+
+Create an optional continuous-assistance mode.
+
+Features:
+
+- Automatic frame sampling.
+- Configurable intervals.
+- Start.
+- Pause.
+- Resume.
+- Stop.
+- Spoken updates.
+
+Do not upload every video frame to Gemini.
+
+Use local computer-vision inference where practical.
+
+Send selected frames to the backend only when contextual AI understanding is required.
+
+Implement:
+
+- Frame deduplication.
+- Request throttling.
+- Adaptive sampling.
+- Battery-aware operation.
+- Efficient camera processing.
+
+Avoid speaking repetitive descriptions of unchanged scenes.
+
+Use temporal context to identify meaningful changes.
+
+## 2.9 Voice Commands
+
+Allow the user to control Vision Assistant through Hindi and English voice commands.
+
+Examples:
+
+- "Mere saamne kya hai?"
+- "Aas paas kya ho raha hai?"
+- "Left side mein kya hai?"
+- "Kya mere saamne koi obstacle hai?"
+- "Is board par kya likha hai?"
+- "Dobara batao."
+- "Ruk jao."
+- "Camera band karo."
+
+Implement intent recognition.
+
+Do not restrict the assistant to a fixed list of questions.
+
+---
+
+# 3. MACHINE LEARNING AND MODEL IMPROVEMENT
+
+The current visual recognition should be improved through a proper machine-learning architecture.
+
+## 3.1 Pretrained Models First
+
+Evaluate existing pretrained models before attempting to train a model from scratch.
+
+Choose models that are suitable for:
+
+- Object detection.
+- Object classification.
+- Depth estimation.
+- OCR.
+- Relevant visual recognition.
+
+Prefer lightweight models for real-time inference.
+
+## 3.2 Fine-Tuning Architecture
+
+Where suitable licensed datasets and compute resources are available:
+
+1. Collect relevant training data.
+2. Verify dataset licensing.
+3. Clean and label the dataset.
+4. Split training, validation and test data.
+5. Fine-tune suitable pretrained models.
+6. Evaluate performance.
+7. Export optimized inference models.
+8. Integrate them into the application.
+
+Potential datasets can include appropriately licensed subsets of:
+
+- COCO.
+- Open Images.
+- Objects365.
+- Other relevant accessibility and indoor/outdoor datasets.
+
+Check licensing before using datasets or redistributing trained weights.
+
+Do not download random datasets or claim that a model is trained without actually training and evaluating it.
+
+## 3.3 Evaluation
+
+Measure:
+
+- Precision.
+- Recall.
+- mAP where applicable.
+- False-positive rate.
+- False-negative rate.
+- Inference latency.
+- Performance under different lighting conditions.
+- Performance across indoor and outdoor environments.
+
+Evaluate difficult situations:
+
+- Low lighting.
+- Crowded environments.
+- Moving objects.
+- Blurry camera frames.
+- Occluded objects.
+- Different camera angles.
+- Small obstacles.
+
+Create a model evaluation report.
+
+Do not invent accuracy percentages.
+
+## 3.4 Confidence-Aware Responses
+
+Internally track model confidence.
+
+For uncertain detections:
+
+- Avoid definitive statements.
+- Ask for another camera angle if useful.
+- Explain uncertainty.
+- Avoid dangerous assumptions.
+
+The user should receive useful natural language, not raw model scores.
+
+---
+
+# 4. NATURAL HINDI AND HINGLISH VOICE SYSTEM
+
+## CRITICAL REQUIREMENT
+
+The existing application speaks Hindi unnaturally, often using an English pronunciation or accent.
+
+Fix this throughout the entire application.
+
+Hindi must sound like natural Indian Hindi.
+
+Do not simply translate English sentences into Hindi while retaining English pronunciation.
+
+## 4.1 Language Architecture
+
+Support:
+
+- Hindi (hi-IN).
+- English (en-IN).
+- Natural Hinglish.
+
+Default language: Hindi/Hinglish according to onboarding preference.
+
+Allow switching at any time.
+
+## 4.2 Natural Hindi Speech
+
+Use appropriate Indian Hindi voices.
+
+When using browser speechSynthesis:
+
+1. Detect available voices.
+2. Prefer Hindi voices with locale hi-IN.
+3. Avoid selecting English voices for Hindi output.
+4. Configure speech rate.
+5. Test actual voice availability.
+6. Provide a voice selection fallback.
+
+If no suitable Hindi voice exists, explain that device/browser Hindi voice support may be required.
+
+Do not silently pronounce Hindi text using an English voice.
+
+## 4.3 Hindi Text Generation
+
+The AI should generate natural spoken Hindi.
+
+Examples:
+
+Unnatural:
+
+"The object is positioned on your left side."
+
+Natural:
+
+"Aapke baayi taraf ek kursi rakhi hui hai."
+
+Unnatural:
+
+"There is a person standing in front of you."
+
+Natural:
+
+"Aapke saamne ek vyakti khada hai."
+
+Use conversational Hindi.
+
+Avoid unnecessarily formal or robotic vocabulary.
+
+## 4.4 Hinglish Support
+
+Understand naturally mixed language.
+
+Examples:
+
+- "Mere left side mein kya hai?"
+- "Camera ke saamne kya object hai?"
+- "Isko Hindi mein explain karo."
+- "Thoda slowly bolo."
+
+Understand Hindi written in Devanagari and Roman script.
+
+Do not force users to type Hindi only in Devanagari.
+
+## 4.5 Global Speech Integration
+
+Apply natural language handling to:
+
+- Vision Assistant.
+- AI Chatbot.
+- Sign Communication.
+- Reading Assistant.
+- Speech Assistance.
+- Onboarding.
+- Notifications.
+
+All modules must use consistent language preferences.
+
+---
+
+# 5. UNIVERSAL AI CHATBOT
+
+Create a fully functional AI chatbot.
+
+This chatbot must not be limited to predefined questions or preloaded responses.
+
+The user should be able to ask ANY reasonable question using normal language.
+
+## 5.1 Chatbot Experience
+
+Create a conversational interface.
+
+Features:
+
+- Free-form text input.
+- Voice input.
+- Natural conversational responses.
+- Conversation history.
+- New conversation.
+- Clear history.
+- Stop generation.
+- Regenerate response.
+- Copy response.
+- Text-to-Speech.
+- Hindi, Hinglish and English support.
+
+## 5.2 Gemini Integration
+
+Use Gemini as the conversational intelligence layer.
+
+Implement server-side API calls.
+
+Never expose GEMINI_API_KEY in the frontend.
+
+The chatbot should:
+
+- Understand context.
+- Answer general questions.
+- Explain difficult concepts.
+- Translate content.
+- Summarize information.
+- Help users understand everyday situations.
+- Answer follow-up questions.
+- Maintain conversation context.
+- Handle incomplete questions naturally.
+
+Do not restrict the assistant to a predefined FAQ library.
+
+## 5.3 Accessibility-Aware Responses
+
+Adapt responses to the selected accessibility profile.
+
+For blind users:
+
+- Concise spoken responses.
+- Clear navigation instructions.
+- Voice-first interaction.
+
+For deaf users:
+
+- Clear visual responses.
+- Readable captions.
+- Sign translation option.
+
+For dyslexic users:
+
+- Simple vocabulary.
+- Short sentences.
+- Structured responses.
+
+For speech-impaired users:
+
+- Easy text input.
+- Immediate spoken responses.
+
+## 5.4 Multimodal Input
+
+Where supported, allow:
+
+- Text.
+- Voice.
+- Image attachments.
+- Camera context.
+
+Examples:
+
+- "Explain this image."
+- "Read this document."
+- "What is this object?"
+- "Explain this in simple Hindi."
+
+## 5.5 Chatbot Reliability
+
+Implement:
+
+- Context management.
+- Input validation.
+- Rate limiting.
+- Friendly error handling.
+- Token limits.
+- Conversation summarization where appropriate.
+- Network failure recovery.
+
+Do not promise unlimited answers.
+
+Handle requests within available model capabilities and safety constraints.
+
+---
+
+# 6. UNIVERSAL AI SIGN LANGUAGE CONVERSATION
+
+## MOST IMPORTANT SIGN LANGUAGE UPGRADE
+
+The current Sign Communication module is limited to predefined phrases.
+
+Remove this limitation.
+
+The user must be able to enter ANY normal sentence and receive a sign-language representation whenever the selected language and available sign resources support it.
+
+Examples:
+
+- "Hello, how are you?"
+- "My name is Rahul."
+- "I need to visit a doctor."
+- "Can you help me find the railway station?"
+- "I am feeling unwell."
+- "Please bring me some water."
+- "Where is the nearest hospital?"
+
+These are examples, not a fixed question library.
+
+## 6.1 Free-Form Text-to-Sign
+
+Create a complete conversational input system.
+
+Input methods:
+
+- Typing.
+- Speech.
+- AI Chatbot response.
+- Pasted text.
+
+Pipeline:
+
+Normal Language
+↓
+Speech-to-Text (if needed)
+↓
+Semantic Understanding
+↓
+Sign Language Translation
+↓
+Sign Grammar Conversion
+↓
+Verified Gesture Mapping
+↓
+3D Avatar Animation.
+
+## 6.2 Integrate AI Chatbot With Sign Module
+
+Add an AI chatbot directly inside Sign Communication.
+
+The chatbot should accept unrestricted natural-language input.
+
+The user can ask or say anything.
+
+The AI understands the complete message and prepares a sign-language output.
+
+The output must be presented using the 3D avatar.
+
+Example:
+
+Person A types:
+
+"Kal mujhe hospital jaana hai, kya tum mere saath chal sakte ho?"
+
+The system must:
+
+1. Understand the sentence.
+2. Preserve its meaning.
+3. Convert it into the selected sign language.
+4. Generate the required sign sequence.
+5. Display the avatar performing the signs.
+
+Do not simply match the message against a predefined phrase list.
+
+## 6.3 Sign Grammar
+
+Sign languages have independent grammar and linguistic structure.
+
+Do not translate spoken language word by word.
+
+Use a proper translation pipeline.
+
+Separate:
+
+- Spoken-language understanding.
+- Semantic representation.
+- Sign-language grammar.
+- Gesture sequence generation.
+- Avatar playback.
+
+Maintain language-specific translation modules.
+
+## 6.4 Global Sign Language Support
+
+Support an extensible architecture for:
+
+- ISL.
+- ASL.
+- BSL.
+- Other regional sign languages.
+
+Do not treat sign language as universal.
+
+Do not assume signs are identical across regions.
+
+Only enable languages with verified gesture resources and actual implementation.
+
+## 6.5 Unsupported Sign Handling
+
+A critical requirement:
+
+Do not fabricate signs.
+
+If the exact sentence cannot be represented with the available verified resources:
+
+- Preserve the intended meaning.
+- Clearly identify the unsupported portion.
+- Offer an alternative verified sequence if available.
+- Never animate arbitrary hand movements as if they were authentic signs.
+
+## 6.6 3D Avatar
+
+Improve the existing 3D avatar.
+
+Requirements:
+
+- Realistic human appearance.
+- Properly rigged hands.
+- Individual finger articulation.
+- Wrist movement.
+- Elbow movement.
+- Arm movement.
+- Body posture.
+- Head movement.
+- Facial expressions.
+- Eyebrow movement.
+- Suitable facial blend shapes.
+
+Use verified sign animations.
+
+The avatar must show the entire relevant upper body.
+
+Hands and fingers must remain visible.
+
+## 6.7 Avatar Interaction
+
+Provide:
+
+- Play.
+- Pause.
+- Resume.
+- Replay.
+- Stop.
+- Previous.
+- Next.
+- Playback speed.
+- Full-screen.
+- Language selector.
+
+Use clear visual feedback.
+
+The interface must be simple enough for a user with limited literacy.
+
+## 6.8 AI Chatbot Response to Sign
+
+If the user receives a response from the chatbot, add:
+
+"Show in Sign Language"
+
+This converts the chatbot response into the selected sign language and displays it through the avatar.
+
+The chatbot and sign translator must share a common translation service.
+
+Do not duplicate translation logic.
+
+---
+
+# 7. SIGN-TO-TEXT AND SIGN-TO-SPEECH
+
+Improve the reverse communication direction.
+
+The user should be able to perform signs in front of the camera.
+
+The system should process continuous video rather than relying on one still image.
+
+Analyse:
+
+- Hand landmarks.
+- Finger positions.
+- Body posture.
+- Facial expressions.
+- Gesture transitions.
+- Temporal sequences.
+
+Use suitable pretrained sign-language recognition models and validated datasets.
+
+Potential technologies should be evaluated according to the supported language.
+
+Use MediaPipe Holistic or other suitable landmark extraction where appropriate.
+
+A landmark detector alone is not a sign-language translator.
+
+Implement temporal recognition and language-specific processing.
+
+Pipeline:
+
+Live Camera
+↓
+Continuous Frame Sampling
+↓
+Hand / Body / Face Analysis
+↓
+Temporal Gesture Recognition
+↓
+Sign Language Understanding
+↓
+Natural Text
+↓
+Natural Hindi/English Speech.
+
+Do not claim support for arbitrary continuous sign-language sentences unless a suitable recognition model and language resources actually support them.
+
+Provide honest confidence and uncertainty handling.
+
+---
+
+# 8. LANDING PAGE – AUDIO-ENABLED ACCESSIBILITY SELECTION
+
+Completely improve the onboarding landing page.
+
+The user must be able to understand every accessibility option without needing to read complicated descriptions.
+
+## 8.1 Accessibility Selection Screen
+
+Display large, visually distinctive options:
+
+1. Blind / Low Vision.
+2. Deaf / Hard of Hearing.
+3. Dyslexia / Reading Difficulties.
+4. Speech Assistance.
+5. Multiple Accessibility Needs.
+6. Other Accessibility Needs.
+
+Each option should contain:
+
+- Large icon or custom illustration.
+- Clear title.
+- Short description.
+- Accessible selection state.
+- Audio introduction.
+
+## 8.2 Automatic Audio on Selection
+
+When the user selects an accessibility option:
+
+Automatically play a short spoken introduction.
+
+Examples:
+
+Blind / Low Vision:
+
+"Vision Assistant aapko camera ki madad se aas paas ki cheezein samajhne aur unki jaankari sunne mein madad karega."
+
+Deaf / Hard of Hearing:
+
+"Sign Communication aapki baat ko captions aur sign language ke through samajhne aur communicate karne mein madad karega."
+
+Dyslexia:
+
+"Reading Assistant mushkil text ko simple banane, padhne aur samajhne mein madad karega."
+
+Speech Assistance:
+
+"Speech Assistant aapke likhe hue message ko natural awaaz mein bolkar doosron tak pahunchayega."
+
+Multiple Needs:
+
+"Aap apni zaroorat ke hisaab se kai accessibility features ek saath use kar sakte hain."
+
+## 8.3 Audio Interaction Rules
+
+- Play the introduction when an option is activated.
+- Stop the previous audio when another option is selected.
+- Avoid overlapping speech.
+- Provide Replay.
+- Provide Stop Audio.
+- Respect mute and reduced-motion preferences.
+- Use the selected Hindi, Hinglish or English voice.
+- Make automatic playback accessible through clear user-initiated selection.
+
+Do not automatically start unexpected audio when the page loads.
+
+Do not make hover alone trigger speech.
+
+Keyboard and screen-reader activation must also work.
+
+## 8.4 Continue Navigation
+
+After selection:
+
+- Save the chosen accessibility preferences.
+- Configure the dashboard.
+- Navigate to the appropriate experience.
+
+Allow multiple accessibility selections.
+
+Do not force users to repeat onboarding every time.
+
+---
+
+# 9. COMPLETE UI REDESIGN – LIQUID RETINA INSPIRED
+
+The existing UI must be redesigned.
+
+The current visual experience should become more premium, modern, clean, dimensional and distinctive.
+
+## 9.1 Design Direction
+
+Use a combination of:
+
+- Liquid Retina-inspired visual depth.
+- Premium dark interface.
+- Glossy dimensional surfaces.
+- Refined lighting.
+- Bold typography.
+- High contrast.
+- Clean layouts.
+- Tactile 3D interactions.
+
+Take inspiration from the visual quality of premium operating-system interfaces without copying any specific interface.
+
+The result should have its own identity.
+
+## 9.2 Colour Palette
+
+Primary background:
+
+Deep Black: #09090B
+
+Secondary background:
+
+Rich Charcoal: #151419
+
+Surface:
+
+Dark Graphite: #201D24
+
+Primary accent:
+
+Bold Pink: #FF2D75
+
+Neon Pink:
+
+#FF4D9D
+
+Secondary accent:
+
+Soft Magenta: #D946EF
+
+Neutral text:
+
+#F7F4F7
+
+Muted text:
+
+#A6A1AA
+
+Use pink and neon accents strategically.
+
+Do not make the entire application neon.
+
+Use accent colours for:
+
+- Important actions.
+- Active navigation.
+- Selection states.
+- Important visual feedback.
+- Focus indicators.
+
+Maintain accessible contrast.
+
+## 9.3 Liquid Retina Visual Effects
+
+Use subtle effects such as:
+
+- Layered translucent surfaces.
+- Soft reflections.
+- Controlled highlights.
+- Depth-based shadows.
+- Subtle light diffusion.
+- Glass-like dimensional surfaces.
+- Smooth gradients within individual surfaces.
+- Perspective-based interactions.
+
+Do not use excessive glassmorphism.
+
+Do not sacrifice readability.
+
+The overall interface must remain clean and uncluttered.
+
+## 9.4 Three-Dimensional Buttons
+
+ALL IMPORTANT INTERACTIVE BUTTONS SHOULD HAVE A TACTILE 3D APPEARANCE.
+
+Design buttons using:
+
+- Layered surfaces.
+- Subtle extrusion.
+- Realistic shadows.
+- Highlighted edges.
+- Depth on hover.
+- Press-down animation.
+- Smooth release.
+- Clear active state.
+
+Interaction:
+
+Idle → Raised Surface.
+
+Hover/Focus → Slight Elevation.
+
+Press → Button Moves Down.
+
+Release → Smooth Return.
+
+Use CSS transforms and layered shadows.
+
+Do not make buttons excessively animated.
+
+Do not use pill-shaped buttons everywhere.
+
+Prefer refined rectangular and slightly rounded geometric buttons.
+
+Maintain minimum 48px touch targets.
+
+A button must remain accessible even when animations are disabled.
+
+## 9.5 Premium Typography
+
+Use:
+
+- Manrope.
+- Inter.
+- Geist.
+
+For dyslexia-friendly reading, retain Lexend and optional OpenDyslexic.
+
+Use strong heading hierarchy.
+
+Keep descriptions concise.
+
+Avoid overly small text.
+
+## 9.6 Layout
+
+The interface should be:
+
+- Clean.
+- Minimal.
+- Easy to understand.
+- Mobile-first.
+- Responsive.
+- Consistent.
+
+Avoid repetitive cards.
+
+Avoid excessive visual decoration.
+
+Use a strong primary action on each screen.
+
+---
+
+# 10. COMPLETE MODULE INTEGRATION
+
+All modules must share common services.
+
+Create reusable systems for:
+
+- Language preferences.
+- Speech synthesis.
+- Speech recognition.
+- AI chatbot.
+- Gemini API.
+- Camera handling.
+- Notifications.
+- Accessibility settings.
+- Sign-language translation.
+- Conversation history.
+
+Example:
+
+The AI chatbot response should be usable by:
+
+- Text display.
+- Text-to-Speech.
+- Sign Language Avatar.
+- Reading Assistant.
+
+Do not build isolated AI systems for every module.
+
+Use shared services and consistent response schemas.
+
+---
+
+# 11. PERFORMANCE AND DEVICE OPTIMIZATION
+
+The application must work on lower-end mobile devices.
+
+Implement:
+
+- Lazy loading.
+- Code splitting.
+- Efficient model loading.
+- Optimized 3D models.
+- Compressed assets.
+- Adaptive rendering.
+- Efficient frame sampling.
+- Camera stream reuse.
+- Request throttling.
+- Debouncing.
+- Memory cleanup.
+- Proper event listener cleanup.
+
+Where appropriate, run computer-vision inference locally.
+
+Use backend Gemini calls only when required.
+
+Avoid sending unnecessary image frames to the backend.
+
+If WebGL is unavailable, provide a useful non-3D fallback.
+
+---
+
+# 12. BACKEND AND AI SECURITY
+
+Preserve the existing Express backend.
+
+Keep Gemini API keys server-side.
+
+Use:
+
+GEMINI_API_KEY
+
+Implement:
+
+- Request validation.
+- Image size limits.
+- File validation.
+- Rate limiting.
+- CORS.
+- Friendly error messages.
+- Network error handling.
+- Model availability checks.
+- Secure environment configuration.
+
+Do not expose credentials in frontend JavaScript.
+
+Do not return raw stack traces.
+
+Provide useful errors when the API key is missing or the model is unavailable.
+
+---
+
+# 13. TESTING AND VERIFICATION
+
+Do not finish after implementing the UI.
+
+Test the actual application.
+
+## Vision Tests
+
+- Camera activation.
+- Object detection.
+- Object position.
+- Scene description.
+- Hindi speech.
+- OCR.
+- Voice questions.
+- Continuous assistance.
+- Low-light handling.
+- Permission denial.
+
+## Hindi Tests
+
+Test:
+
+- Devanagari Hindi.
+- Roman Hindi.
+- Hinglish.
+- English.
+- Natural Hindi TTS.
+- Voice selection.
+- Speech speed.
+
+## Chatbot Tests
+
+Ask unrestricted questions.
+
+Examples:
+
+- Explain gravity in simple Hindi.
+- What is the difference between AI and ML?
+- Help me understand this image.
+- Translate this sentence.
+- Explain a complicated paragraph.
+
+Test contextual follow-up questions.
+
+Verify that the chatbot is not restricted to preloaded questions.
+
+## Sign Tests
+
+Test:
+
+- Free-form text input.
+- Speech input.
+- Arbitrary sentence understanding.
+- Sign language selection.
+- Verified gesture retrieval.
+- 3D avatar playback.
+- Unsupported phrase handling.
+- Chatbot response to sign conversion.
+
+## Landing Page Tests
+
+Test:
+
+- Accessibility selection.
+- Automatic audio introduction.
+- Hindi voice.
+- English voice.
+- Switching between options.
+- Audio stop and replay.
+- Keyboard navigation.
+- Continue button.
+
+## UI Tests
+
+Test:
+
+- All primary buttons.
+- Hover.
+- Focus.
+- Press animation.
+- Mobile responsiveness.
+- Desktop layout.
+- Reduced motion.
+- Contrast.
+
+Fix all resolvable errors.
+
+Do not report tests as passed unless they have actually been performed.
+
+---
+
+# 14. STRICT DEVELOPMENT RULES
+
+1. Do not rebuild the project from scratch.
+2. Do not remove existing working modules.
+3. Do not focus exclusively on sign language.
+4. Do not use preloaded questions as the chatbot's only source of responses.
+5. Do not restrict text-to-sign to predefined phrases.
+6. Do not generate random sign-language animations.
+7. Do not claim that an untrained model has been trained.
+8. Do not invent object-detection accuracy.
+9. Do not invent exact object distances.
+10. Do not use an English voice to speak Hindi if a suitable Hindi voice is available.
+11. Do not make all buttons pill-shaped.
+12. Do not use generic purple-blue AI gradients.
+13. Do not create dead buttons.
+14. Do not leave placeholder functionality.
+15. Do not expose API keys.
+16. Do not silently skip missing dependencies.
+17. Do not claim that unsupported sign languages are fully functional.
+
+If external datasets, models, API credentials or 3D assets are required:
+
+- Identify the dependency.
+- Integrate it where available.
+- Document setup requirements.
+- Provide an honest fallback.
+- Never pretend the feature is complete.
+
+---
+
+# 15. IMPLEMENTATION ORDER
+
+Follow this order:
+
+PHASE 1 – Existing Project Audit.
+
+PHASE 2 – Shared AI and Language Architecture.
+
+PHASE 3 – Natural Hindi/Hinglish Voice System.
+
+PHASE 4 – Advanced Vision Assistant and Computer Vision.
+
+PHASE 5 – Universal AI Chatbot.
+
+PHASE 6 – Free-Form AI Sign Communication.
+
+PHASE 7 – 3D Avatar Integration.
+
+PHASE 8 – Sign-to-Text and Sign-to-Speech.
+
+PHASE 9 – Audio-Enabled Landing Page.
+
+PHASE 10 – Liquid Retina UI Redesign.
+
+PHASE 11 – Performance Optimization.
+
+PHASE 12 – Complete Testing and Bug Fixes.
+
+Do not stop after any single phase.
+
+Keep the project runnable throughout development.
+
+---
+
+# FINAL DELIVERABLE
+
+Provide:
+
+1. Fully updated source code.
+2. Improved Vision Assistant.
+3. Computer-vision model integration.
+4. Model evaluation report.
+5. Natural Hindi/Hinglish speech.
+6. Universal AI chatbot.
+7. Free-form sign-language translation architecture.
+8. Improved 3D avatar.
+9. Improved sign recognition.
+10. Audio-enabled onboarding.
+11. Complete Liquid Retina-inspired UI.
+12. Updated backend.
+13. Updated README.
+14. Updated .env.example.
+15. Setup instructions.
+16. Complete test report.
+17. Honest list of remaining limitations.
+
+The application must run using the existing project scripts.
+
+FINAL OBJECTIVE:
+
+Build an intelligent accessibility companion that can understand the user's environment, communicate naturally in Hindi and English, answer unrestricted questions, convert normal language into verified sign-language sequences, and provide a premium, easy-to-use experience.
+
+DO NOT JUST MAKE THE APPLICATION LOOK BETTER.
+
+MAKE THE APPLICATION SIGNIFICANTLY MORE INTELLIGENT, MORE ACCURATE, MORE ACCESSIBLE AND MORE USEFUL.

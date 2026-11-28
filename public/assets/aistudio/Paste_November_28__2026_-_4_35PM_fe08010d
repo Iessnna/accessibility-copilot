@@ -1,0 +1,1660 @@
+# PROJECT: ACCESSIBILITY COPILOT
+### Generative AI for a Better World
+### One Platform. Multiple Abilities. Zero Communication Barriers.
+
+## ROLE
+
+You are a principal full-stack engineer, AI engineer, computer vision specialist, 3D graphics engineer, accessibility expert, and world-class product designer.
+
+Your task is to transform the existing Accessibility Copilot codebase into a complete, production-quality, AI-powered accessibility platform.
+
+This is an EXISTING PROJECT.
+
+You must first inspect the complete existing codebase, understand its architecture, identify implemented and missing functionality, and then enhance it.
+
+DO NOT create a new project from scratch.
+
+DO NOT focus exclusively on Sign Language.
+
+DO NOT ignore existing features.
+
+DO NOT replace the entire application with a single feature or a static demonstration.
+
+Every feature specified in this document must be implemented and integrated into the same application.
+
+---
+
+# PART 1: PRODUCT VISION
+
+Accessibility Copilot is an intelligent accessibility platform designed to remove communication and information barriers for people with different abilities.
+
+The application must provide five major experiences:
+
+1. Vision Assistant – For blind and low-vision users.
+2. Sign Communication – For deaf and hard-of-hearing users.
+3. Reading Assistant – For users with dyslexia and reading difficulties.
+4. Speech Assistance – For users who have difficulty communicating verbally.
+5. Two-Way Sign Communication – For deaf, non-speaking, and hearing individuals who cannot understand each other's communication methods.
+
+Additionally, introduce an interactive 3D Sign Language Avatar that translates spoken or written language into visual sign language.
+
+The application must be:
+
+- Mobile-first.
+- Installable as a PWA.
+- Voice-enabled.
+- AI-powered.
+- Visually accessible.
+- Fast and lightweight.
+- Easy to operate, even for users with limited literacy.
+
+The primary goal is not simply to provide AI tools.
+
+The goal is to make technology accessible to everyone.
+
+---
+
+# PART 2: INITIAL LANDING PAGE AND ONBOARDING
+
+THIS IS A HIGH-PRIORITY FEATURE.
+
+The application must open with an intelligent accessibility onboarding experience instead of directly opening a dashboard.
+
+## 2.1 Landing Page Design
+
+Create a beautiful, premium, interactive landing page.
+
+The first screen should contain:
+
+- Accessibility Copilot branding.
+- A memorable headline.
+- A short introductory message.
+- An interactive accessibility selection interface.
+- A voice assistant interaction.
+- A manual selection option.
+
+Suggested headline:
+
+"Technology That Understands You."
+
+Supporting text:
+
+"Your personal accessibility companion. Speak, see, read and communicate without barriers."
+
+The interface should feel welcoming, sophisticated and extremely easy to understand.
+
+## 2.2 Default Language
+
+Set HINGLISH as the default language.
+
+The initial voice assistant should say:
+
+"Namaste! Welcome to Accessibility Copilot. Aapko kis tarah ki accessibility support chahiye?"
+
+Support:
+
+- Hinglish (Default).
+- English.
+- Hindi.
+
+Hinglish should sound natural and conversational.
+
+## 2.3 Accessibility Selection
+
+Display five prominent accessibility options:
+
+1. Blind / Low Vision.
+2. Deaf / Hard of Hearing.
+3. Dyslexia / Reading Difficulties.
+4. Speech Assistance.
+5. Other Accessibility Needs.
+
+Each option must have:
+
+- Custom SVG illustration.
+- Large readable title.
+- Short description.
+- Distinct visual identity.
+- Clear selection feedback.
+
+## 2.4 Voice-Based Selection
+
+The user should be able to answer the assistant verbally.
+
+Examples:
+
+- "Mujhe dikhai nahi deta."
+- "I am deaf."
+- "Mujhe padhne mein difficulty hoti hai."
+- "I cannot speak properly."
+
+Use SpeechRecognition to capture the response.
+
+Understand the intent and automatically select the relevant accessibility mode.
+
+Also provide manual selection.
+
+## 2.5 Personalized Navigation
+
+After selection, automatically configure the application.
+
+Blind / Low Vision:
+- Enable voice guidance.
+- Enable screen-reader-friendly navigation.
+- Make voice interaction the primary experience.
+
+Deaf / Hard of Hearing:
+- Enable visual communication.
+- Enable captions.
+- Make sign communication easily accessible.
+
+Dyslexia:
+- Enable dyslexia-friendly typography.
+- Configure reading preferences.
+- Enable reading assistance.
+
+Speech Assistance:
+- Enable text-to-speech.
+- Enable quick communication tools.
+- Enable saved phrases.
+
+Other Needs:
+- Display available accessibility options.
+- Allow manual configuration.
+
+Automatically navigate to the corresponding dashboard.
+
+Do not force unnecessary onboarding steps.
+
+Provide a Continue button as a fallback.
+
+IMPORTANT:
+
+Text-to-Speech must be available across ALL accessibility modes.
+
+It must never be restricted to blind users.
+
+---
+
+# PART 3: VISION ASSISTANT
+
+## Objective
+
+Create an intelligent visual assistant that helps blind and low-vision users understand their surroundings through camera input and spoken AI responses.
+
+The experience should feel like having a personal assistant who can see the environment and explain it.
+
+## 3.1 Live Camera Interface
+
+Implement a live camera preview using getUserMedia.
+
+Features:
+
+- Live camera preview.
+- Front/rear camera switching where supported.
+- Large camera activation button.
+- Camera permission handling.
+- Camera status indicator.
+- Full-screen camera mode.
+- Capture frame functionality.
+
+The camera interface should be clean and easy to operate.
+
+## 3.2 Describe Surroundings
+
+Provide a prominent action:
+
+"Describe What's in Front of Me"
+
+Workflow:
+
+1. Capture a camera frame.
+2. Send the image to POST /api/describe.
+3. Process it using Gemini multimodal AI.
+4. Generate a short, clear description.
+5. Speak the result using speechSynthesis.
+
+The AI should identify:
+
+- People.
+- Objects.
+- Doors.
+- Furniture.
+- Roads.
+- Stairs.
+- Obstacles.
+- Signs.
+- Text.
+- Visible environmental conditions.
+
+Where possible, describe relative positions and approximate distances.
+
+Never invent exact distances if they cannot be reliably estimated.
+
+### Safety-Aware Descriptions
+
+Prioritize potentially dangerous situations.
+
+Examples:
+
+- "There appears to be a chair directly in front of you."
+- "A staircase is visible on your right."
+- "There is a person standing a few steps ahead."
+
+Clearly distinguish observed information from uncertain interpretation.
+
+Do not claim to replace mobility aids or real-time obstacle-detection systems.
+
+## 3.3 Read Text – AI OCR
+
+Provide a dedicated Read Text feature.
+
+The user should be able to point the camera at:
+
+- Documents.
+- Books.
+- Street signs.
+- Product labels.
+- Medicine packaging.
+- Notices.
+- Menus.
+
+Workflow:
+
+Camera → Capture Image → Gemini OCR → Extract Text → Text-to-Speech.
+
+Preserve the original extracted content as accurately as possible.
+
+Support Hindi and English text.
+
+Allow the user to repeat or stop playback.
+
+## 3.4 Voice Question System
+
+Allow the user to ask questions about their surroundings.
+
+Examples:
+
+- "Is the road clear?"
+- "What is written on this board?"
+- "Where is the door?"
+- "Is someone standing in front of me?"
+
+Workflow:
+
+1. Activate microphone.
+2. Capture voice question.
+3. Capture camera frame.
+4. Send both to POST /api/ask.
+5. Generate a contextual answer.
+6. Speak the answer.
+
+The assistant should answer only using information supported by the image.
+
+## 3.5 Auto-Describe
+
+Implement an optional automatic description feature.
+
+Allow configurable intervals.
+
+For example:
+
+- Every 5 seconds.
+- Every 10 seconds.
+- Every 15 seconds.
+
+Provide Start, Pause and Stop controls.
+
+Avoid excessive API calls.
+
+Do not automatically transmit camera frames without clear user consent.
+
+## 3.6 Speech Controls
+
+Provide:
+
+- Repeat.
+- Pause.
+- Resume.
+- Stop Speaking.
+- Speech Speed.
+
+Make all controls accessible through voice and keyboard wherever possible.
+
+---
+
+# PART 4: SIGN COMMUNICATION
+
+This module should help deaf and hard-of-hearing people communicate with people who do not understand sign language.
+
+Do not treat sign language as a collection of universal hand gestures.
+
+Every supported sign language must have its own vocabulary and grammar.
+
+## 4.1 Speech-to-Text Captions
+
+Implement real-time speech recognition using Web Speech API.
+
+Features:
+
+- Large microphone button.
+- Live captions.
+- Interim transcription.
+- Final transcription.
+- High-contrast text.
+- Caption history.
+- Clear history.
+- Language selection.
+
+Support Hindi and English input.
+
+Display captions in a large, readable format.
+
+## 4.2 Global Sign Language Library
+
+Do not restrict sign-language functionality to Indian Sign Language.
+
+Create a modular global sign-language architecture.
+
+Potential supported languages:
+
+- American Sign Language (ASL).
+- British Sign Language (BSL).
+- Indian Sign Language (ISL).
+- Other regional sign languages.
+
+Provide a sign-language selector.
+
+Each language must have its own:
+
+- Vocabulary.
+- Grammar.
+- Gesture mappings.
+- Verified animation resources.
+
+Do not reuse ASL signs as ISL translations or vice versa.
+
+Only advertise languages for which functional resources are actually available.
+
+## 4.3 Phrase-to-Sign System
+
+Create a curated sign-language library for common phrases.
+
+Include:
+
+- Hello.
+- Thank you.
+- Help.
+- Yes.
+- No.
+- Please.
+- Sorry.
+- Water.
+- Food.
+- Doctor.
+- Where?
+- How are you?
+- I need help.
+- Emergency.
+- Stop.
+- Wait.
+- Come here.
+- I understand.
+- I don't understand.
+
+When a matching phrase is recognized:
+
+1. Identify the phrase.
+2. Retrieve the correct language-specific sign.
+3. Display its verified animation or sign video.
+4. Show a short explanation when useful.
+
+Use actual sign resources.
+
+Do not use random emoji or hand illustrations as if they were authentic translations.
+
+Clearly communicate that the initial phrase library covers limited vocabulary.
+
+## 4.4 Quick Reply
+
+Provide a quick-reply panel for deaf users.
+
+The user should be able to:
+
+- Tap a common phrase.
+- Type a custom message.
+- Select a saved response.
+- Speak the response using Text-to-Speech.
+
+Examples:
+
+- I need help.
+- Please wait.
+- I want water.
+- Call a doctor.
+- Thank you.
+
+Make this interface visual-first.
+
+---
+
+# PART 5: TWO-WAY SIGN COMMUNICATION
+
+THIS IS ONE OF THE MOST IMPORTANT FEATURES OF THE ENTIRE PRODUCT.
+
+## Core Scenario
+
+Two people want to communicate.
+
+Person A:
+- Has normal hearing and speech.
+- Does not know sign language.
+- Can speak or type.
+
+Person B:
+- Is deaf and non-speaking.
+- May be unable to read or write.
+- Communicates primarily through sign language.
+
+Accessibility Copilot acts as a communication bridge between them.
+
+The system must support both communication directions.
+
+## 5.1 Person A → Person B
+
+Normal Speech/Text → Sign Language → 3D Avatar.
+
+Workflow:
+
+1. Person A opens Two-Way Sign Communication.
+2. Person A speaks through the microphone or types a message.
+3. Convert speech into text.
+4. Understand the complete sentence and its context.
+5. Translate the sentence into the selected sign language.
+6. Generate a verified sign sequence.
+7. Display the 3D human avatar.
+8. The avatar performs the signs using hand, finger, arm, facial and body movements.
+9. Person B watches the avatar and understands the message.
+
+Provide:
+
+- Microphone.
+- Text input.
+- Live transcription.
+- Original sentence.
+- Selected sign language.
+- 3D avatar.
+- Play/Pause/Replay.
+- Playback speed.
+- Full-screen avatar.
+
+The avatar must perform meaningful sign-language gestures, not generic animations.
+
+## 5.2 Person B → Person A
+
+Sign Language → AI Recognition → Text → Speech.
+
+Workflow:
+
+1. Person B activates the camera.
+2. Person B performs sign-language gestures.
+3. Capture continuous video.
+4. Analyse hand movements, finger positions, body posture, facial expressions and gesture sequences.
+5. Recognize the selected sign language.
+6. Understand the complete intended sentence.
+7. Convert it into natural text.
+8. Speak the translated message using Text-to-Speech.
+9. Person A hears the message.
+
+Provide:
+
+- Large camera interface.
+- Start Recognition.
+- Pause.
+- Stop.
+- Full-screen camera.
+- Camera switching.
+- Recognition status.
+- Translated message.
+- Repeat Speech.
+- Stop Speaking.
+
+The camera must support an immersive full-screen experience.
+
+## 5.3 Unified Conversation Interface
+
+Combine both directions into one conversation experience.
+
+Create a conversation timeline.
+
+When Person A communicates:
+- Display the original sentence.
+- Show the 3D signing avatar.
+
+When Person B communicates:
+- Display the translated message.
+- Speak it automatically.
+
+Provide:
+
+- Speaker identification.
+- Conversation history.
+- Message timestamps.
+- Replay controls.
+- Clear conversation.
+- Easy switching between communication directions.
+
+Person B must not be forced to read complicated instructions.
+
+Use visual indicators and simple interaction controls.
+
+## 5.4 Important Translation Requirements
+
+Sign language is not word-for-word spoken language.
+
+Implement sentence-level semantic translation.
+
+Use:
+
+Semantic Understanding → Sign Language Grammar → Verified Sign Sequence → Avatar Animation.
+
+Never generate random gestures for unsupported phrases.
+
+If a translation cannot be generated reliably, clearly communicate the limitation.
+
+---
+
+# PART 6: 3D SIGN LANGUAGE AVATAR
+
+Create a separate feature called:
+
+## 3D Sign Language Avatar
+
+This feature must also be accessible independently from the Two-Way Conversation module.
+
+The avatar converts normal spoken or written language into visual sign language.
+
+## 6.1 3D Character
+
+Use a realistic human-like 3D model.
+
+Requirements:
+
+- Properly rigged left and right hands.
+- Individual finger articulation.
+- Thumb movement.
+- Wrist rotation.
+- Elbow and shoulder movement.
+- Upper-body positioning.
+- Natural head movements.
+- Facial expressions.
+- Eyebrow movements.
+- Facial blend shapes where supported.
+
+Support male and female avatar appearances where suitable assets are available.
+
+The avatar must look like a realistic human character.
+
+Do not use cartoon characters, emojis or flat SVG illustrations as the main signing avatar.
+
+## 6.2 3D Rendering
+
+Use:
+
+- Three.js.
+- React Three Fiber.
+- Drei.
+- GLB/GLTF models.
+- Skeletal animation.
+- Animation clips.
+- Procedural bone transformations where appropriate.
+
+## 6.3 Avatar Controls
+
+Provide:
+
+- Play.
+- Pause.
+- Resume.
+- Replay.
+- Stop.
+- Previous Sign.
+- Next Sign.
+- Playback Timeline.
+- Playback Speed.
+
+Playback speeds:
+
+- 0.5x.
+- 0.75x.
+- 1x.
+- 1.25x.
+- 1.5x.
+
+Highlight the currently performed sign.
+
+## 6.4 Translation Pipeline
+
+Speech/Text Input
+↓
+Speech-to-Text
+↓
+Gemini Semantic Understanding
+↓
+Language-Specific Sign Grammar
+↓
+Verified Gesture Mapping
+↓
+3D Avatar Animation
+↓
+Visual Sign Communication.
+
+Gemini should not directly invent arbitrary skeletal animations.
+
+Use verified sign-language resources and structured animation mappings.
+
+If a particular sign is unavailable, explain the limitation.
+
+---
+
+# PART 7: READING ASSISTANT
+
+## Objective
+
+Build an intelligent reading assistant for users with dyslexia, reading difficulties and users who need simplified information.
+
+The experience should make reading easier, faster and less stressful.
+
+## 7.1 Input Methods
+
+Support:
+
+- Paste text.
+- Type text.
+- Upload images.
+- Upload documents where supported.
+- Camera capture.
+- OCR through Gemini.
+
+## 7.2 Simplify Text
+
+Create a Simplify button.
+
+Send text to POST /api/simplify.
+
+Provide two simplification levels:
+
+EASY:
+- Very simple vocabulary.
+- Short sentences.
+- Clear explanations.
+- Avoid unnecessary technical terms.
+- Explain difficult words.
+
+MEDIUM:
+- Preserve more original detail.
+- Improve sentence structure.
+- Use simpler vocabulary.
+- Maintain original meaning.
+
+Never change the meaning of the source content.
+
+## 7.3 Summarize
+
+Create a Summarize button.
+
+Send text to POST /api/summarize.
+
+Requirements:
+
+- Exactly five key bullet points where sufficient source content exists.
+- Simple language.
+- Preserve important facts.
+- Avoid invented information.
+
+## 7.4 Read Aloud
+
+Implement Text-to-Speech with synchronized word highlighting.
+
+Features:
+
+- Play.
+- Pause.
+- Resume.
+- Stop.
+- Repeat.
+- Adjustable speech speed.
+- Voice selection.
+- Sentence navigation.
+
+Highlight the currently spoken word.
+
+Keep highlighting synchronized with actual speech events.
+
+Do not simply highlight words using an arbitrary timer.
+
+## 7.5 Dyslexia-Friendly Reading Interface
+
+Provide:
+
+- Lexend font.
+- Optional OpenDyslexic font.
+- Adjustable font size.
+- Letter spacing.
+- Word spacing.
+- Line height.
+- Reading ruler.
+- Line focus.
+- Paragraph focus.
+
+### Background Presets
+
+- Warm Cream.
+- Pale Blue.
+- Dark Mode.
+
+Avoid visually overwhelming interfaces.
+
+Persist all preferences.
+
+## 7.6 Reading Assistance Features
+
+Add:
+
+- Dictionary for difficult words.
+- Simple word explanations.
+- Sentence-by-sentence reading.
+- Text selection.
+- Reading progress indicator.
+
+Keep these features lightweight and easy to operate.
+
+---
+
+# PART 8: SPEECH ASSISTANCE
+
+Create a dedicated communication experience for users who have difficulty speaking.
+
+The objective is to allow them to communicate naturally using text and synthesized speech.
+
+## Features
+
+### 8.1 Text-to-Speech Communication
+
+The user types a sentence.
+
+The application speaks it aloud.
+
+Provide:
+
+- Large text input.
+- Speak button.
+- Repeat.
+- Stop.
+- Speech speed.
+- Voice selection.
+- Language selection.
+
+### 8.2 Quick Communication Board
+
+Create a visual phrase board.
+
+Include categories:
+
+- Basic Needs.
+- Food and Water.
+- Medical Assistance.
+- Emotions.
+- Emergency.
+- Everyday Conversation.
+
+Example phrases:
+
+- I need help.
+- I am hungry.
+- I need water.
+- I am feeling unwell.
+- Please call someone.
+- I need a doctor.
+- Thank you.
+
+The user should be able to tap a phrase and immediately speak it.
+
+### 8.3 Custom Phrases
+
+Allow users to:
+
+- Save frequently used sentences.
+- Edit phrases.
+- Delete phrases.
+- Organize categories.
+
+Persist them in LocalStorage.
+
+### 8.4 Voice Customization
+
+Allow:
+
+- Language selection.
+- Available system voices.
+- Speech speed.
+- Speech volume where supported.
+
+---
+
+# PART 9: GLOBAL LANGUAGE SYSTEM
+
+Support three primary spoken-language preferences:
+
+1. Hinglish – Default.
+2. Hindi.
+3. English.
+
+All AI responses should follow the selected language.
+
+Support Hindi and English speech recognition.
+
+Hinglish should allow natural Hindi-English conversational responses.
+
+For sign language, maintain a separate sign-language selector.
+
+Do not confuse spoken languages with sign languages.
+
+The user should be able to select:
+
+- ASL.
+- BSL.
+- ISL.
+- Other supported regional sign languages.
+
+Only expose sign-language options with actual available resources.
+
+Persist all preferences.
+
+---
+
+# PART 10: SETTINGS AND ACCESSIBILITY
+
+Create a dedicated Settings screen.
+
+## 10.1 Language Settings
+
+- Application language.
+- AI response language.
+- Speech language.
+- Sign language.
+
+## 10.2 Speech Settings
+
+- Voice selection.
+- Speech speed.
+- Volume where supported.
+- Repeat preferences.
+- Auto-speak preferences.
+
+## 10.3 Visual Accessibility
+
+- High-contrast mode.
+- Text size.
+- Font selection.
+- Line spacing.
+- Background preferences.
+- Reduced motion.
+
+## 10.4 Camera and Microphone
+
+- Camera permission status.
+- Microphone permission status.
+- Test camera.
+- Test microphone.
+- Permission guidance.
+
+## 10.5 General Settings
+
+- Selected accessibility modes.
+- PWA installation guidance.
+- Reset preferences.
+- Theme selection.
+
+Persist settings in LocalStorage.
+
+---
+
+# PART 11: COMPLETE UI/UX REDESIGN
+
+The application must have a distinctive, premium and modern visual identity.
+
+The UI should feel like a carefully designed professional product, not a generic AI-generated dashboard.
+
+## 11.1 Design Philosophy
+
+Take inspiration from macOS design philosophy without cloning macOS.
+
+Combine:
+
+- Minimalist layouts.
+- Bold contemporary typography.
+- Clean geometry.
+- Strong visual hierarchy.
+- Editorial-style composition.
+- Refined shadows.
+- Subtle dimensional depth.
+- Generous whitespace.
+
+## 11.2 Colour Palette
+
+Use this exact primary colour palette:
+
+| Colour | Hex |
+|---|---|
+| Warm Ivory | #F5F0E8 |
+| Deep Charcoal | #20211F |
+| Burnt Orange | #E45B32 |
+| Olive Green | #687653 |
+| Muted Mustard | #D6AE55 |
+
+Avoid:
+
+- Purple gradients.
+- Generic AI blue-purple gradients.
+- Neon cyan.
+- Excessive glassmorphism.
+- Unnecessary colourful backgrounds.
+
+Maintain readable contrast.
+
+## 11.3 3D Visual Language
+
+Introduce subtle 3D depth throughout the application.
+
+Use:
+
+- Layered geometric illustrations.
+- Subtle perspective.
+- Ambient shadows.
+- Tactile controls.
+- Floating visual elements.
+- Gentle parallax.
+- Dimensional transitions.
+
+Do not make every component 3D.
+
+The 3D avatar should be the primary focal point inside sign communication.
+
+## 11.4 Navigation
+
+Create a consistent navigation system.
+
+Primary navigation:
+
+- Home.
+- Vision.
+- Sign Communication.
+- 3D Sign Avatar.
+- Reading.
+- Speech Assistance.
+- Settings.
+
+On mobile, use a clean bottom navigation system with access to the remaining features through a clearly identifiable menu.
+
+Allow users to switch accessibility modes without repeating onboarding.
+
+## 11.5 Component Design
+
+Use:
+
+- Refined rectangular buttons.
+- Subtle rounded window corners.
+- Consistent spacing.
+- Minimal borders.
+- Purposeful cards.
+- Clean navigation panels.
+- Strong visual hierarchy.
+
+Avoid:
+
+- Excessive pill-shaped buttons.
+- Repetitive card grids.
+- Unnecessary containers.
+- Oversized decorative elements.
+
+Use custom SVG icons.
+
+Do not use emojis in the UI.
+
+## 11.6 Typography
+
+Use:
+
+- Manrope.
+- Inter.
+- Geist.
+- Lexend for reading accessibility.
+
+Maintain:
+
+- Clear heading hierarchy.
+- Large readable text.
+- Proper line spacing.
+- Consistent typography.
+- High contrast.
+
+---
+
+# PART 12: ANIMATION AND MICRO-INTERACTIONS
+
+Use GSAP and CSS animations where appropriate.
+
+Follow these animation principles:
+
+### Squash and Stretch
+Use subtle deformation on interactive elements and selection feedback.
+
+### Staging the Focus
+Guide attention towards one primary action at a time.
+
+### Slow In and Slow Out
+Use natural acceleration and deceleration.
+
+### Exaggerated Feedback
+Provide meaningful visual feedback for important interactions.
+
+Additional animations:
+
+- Smooth page transitions.
+- Subtle hover effects.
+- Avatar transitions.
+- Loading animations.
+- Camera activation feedback.
+- Microphone activation feedback.
+- Translation completion.
+- Playback feedback.
+
+Respect prefers-reduced-motion.
+
+Animations must not reduce accessibility or performance.
+
+---
+
+# PART 13: BACKEND ARCHITECTURE
+
+Use the existing Node.js + Express backend.
+
+Gemini API must remain server-side.
+
+Use GEMINI_API_KEY from .env.
+
+Never expose API keys in frontend code.
+
+## Existing API Endpoints
+
+Preserve and fully implement:
+
+POST /api/describe
+
+Input:
+{
+  "image": "base64",
+  "language": "hinglish"
+}
+
+Output:
+{
+  "description": "..."
+}
+
+POST /api/ask
+
+Input:
+{
+  "image": "base64",
+  "question": "...",
+  "language": "hinglish"
+}
+
+Output:
+{
+  "answer": "..."
+}
+
+POST /api/ocr
+
+Input:
+{
+  "image": "base64",
+  "language": "hinglish"
+}
+
+Output:
+{
+  "text": "..."
+}
+
+POST /api/simplify
+
+Input:
+{
+  "text": "...",
+  "level": "easy",
+  "language": "hinglish"
+}
+
+Output:
+{
+  "simplified": "..."
+}
+
+POST /api/summarize
+
+Input:
+{
+  "text": "...",
+  "language": "hinglish"
+}
+
+Output:
+{
+  "summary": "..."
+}
+
+## Additional API Endpoints
+
+Create modular endpoints for:
+
+POST /api/sign/translate-text
+
+Converts normal spoken-language text into a structured sign-language representation.
+
+POST /api/sign/recognize
+
+Processes supported sign-language video frames or gesture sequences.
+
+POST /api/sign/phrases
+
+Retrieves verified sign-language phrase resources.
+
+POST /api/sign/avatar-sequence
+
+Returns verified gesture identifiers and animation sequence metadata.
+
+POST /api/speech/transcribe
+
+Provides server-side transcription fallback where required and configured.
+
+POST /api/speech/understand
+
+Processes contextual communication requests where required.
+
+Use suitable request and response schemas.
+
+Do not claim that Gemini alone provides complete sign-language recognition or avatar animation.
+
+Use separate modular services for sign-language processing.
+
+---
+
+# PART 14: TECHNICAL ARCHITECTURE
+
+Frontend:
+
+- React 19.
+- Vite.
+- Tailwind CSS 4.
+- GSAP.
+- Lucide React.
+- React Router.
+
+3D:
+
+- Three.js.
+- React Three Fiber.
+- Drei.
+- GLB/GLTF models.
+- Skeletal animation.
+
+Backend:
+
+- Node.js.
+- Express.
+- Gemini Multimodal API.
+
+Browser APIs:
+
+- getUserMedia.
+- SpeechRecognition.
+- speechSynthesis.
+- Web Audio API where useful.
+
+Storage:
+
+- LocalStorage for preferences.
+- IndexedDB for larger local resources where necessary.
+
+PWA:
+
+- Web App Manifest.
+- Service Worker.
+- Installable application.
+- Offline support for cached application assets.
+- Graceful offline error states.
+
+---
+
+# PART 15: PERFORMANCE OPTIMIZATION
+
+The application must be fast.
+
+Prioritize:
+
+- Lazy loading.
+- Code splitting.
+- Optimized images.
+- Compressed 3D assets.
+- Efficient rendering.
+- Reusable components.
+- Debounced inputs.
+- API request management.
+- Efficient camera handling.
+- Optimized animation loops.
+
+3D avatar assets should load only when required.
+
+Camera streams should be properly managed.
+
+Stop unused camera and microphone tracks.
+
+Avoid unnecessary AI API requests.
+
+Use suitable frame sampling for video processing.
+
+Implement adaptive rendering quality for low-end devices.
+
+Provide a lightweight fallback if WebGL is unavailable.
+
+Do not compromise sign-language accuracy for speed.
+
+---
+
+# PART 16: SECURITY AND ERROR HANDLING
+
+Implement:
+
+- Input validation.
+- Image size limits.
+- File type validation.
+- Rate limiting.
+- CORS configuration.
+- Safe error handling.
+- Environment variable validation.
+- API key protection.
+
+Handle:
+
+- Missing Gemini API key.
+- Network failure.
+- API quota exhaustion.
+- Camera permission denial.
+- Microphone permission denial.
+- Unsupported browser APIs.
+- Missing avatar models.
+- Unsupported sign-language vocabulary.
+- Invalid uploads.
+- WebGL errors.
+
+Provide friendly, understandable error messages.
+
+Never show raw backend stack traces to users.
+
+---
+
+# PART 17: PROJECT STRUCTURE
+
+Maintain and improve the existing project structure.
+
+Suggested structure:
+
+accessibility-copilot/
+
+├── client/
+│   ├── public/
+│   │   ├── icons/
+│   │   ├── models/
+│   │   ├── signs/
+│   │   ├── manifest.json
+│   │   └── service-worker.js
+│   │
+│   └── src/
+│       ├── components/
+│       ├── pages/
+│       ├── features/
+│       │   ├── onboarding/
+│       │   ├── vision/
+│       │   ├── sign/
+│       │   ├── sign-avatar/
+│       │   ├── two-way-conversation/
+│       │   ├── reading/
+│       │   ├── speech/
+│       │   └── settings/
+│       ├── hooks/
+│       ├── services/
+│       ├── utils/
+│       └── styles/
+│
+├── server/
+│   ├── routes/
+│   ├── controllers/
+│   ├── services/
+│   │   ├── gemini.js
+│   │   ├── vision.js
+│   │   ├── ocr.js
+│   │   ├── reading.js
+│   │   ├── speech.js
+│   │   └── sign-language/
+│   ├── middleware/
+│   └── server.js
+│
+├── .env
+├── .env.example
+├── README.md
+├── package.json
+└── package-lock.json
+
+This is a suggested organization.
+
+Do not unnecessarily move or rename existing files if doing so could break working functionality.
+
+---
+
+# PART 18: DEVELOPMENT WORKFLOW – MANDATORY
+
+DO NOT attempt to build only one feature and stop.
+
+Follow this implementation sequence.
+
+## PHASE 1: EXISTING PROJECT AUDIT
+
+Before modifying anything:
+
+1. Inspect the complete directory structure.
+2. Read root package.json.
+3. Read client package.json.
+4. Read server package.json.
+5. Inspect all existing pages and components.
+6. Inspect all API routes.
+7. Identify existing AI integrations.
+8. Identify existing sign-language functionality.
+9. Identify broken features.
+10. Create an implementation checklist.
+
+Classify every requested feature as:
+
+- Fully Implemented.
+- Partially Implemented.
+- Missing.
+- Broken.
+
+Do not assume a feature works just because its UI exists.
+
+## PHASE 2: DESIGN SYSTEM AND ONBOARDING
+
+Implement:
+
+- Complete landing page.
+- Hinglish default language.
+- Voice-based onboarding.
+- Accessibility selection.
+- Personalized dashboard.
+- Consistent navigation.
+- Complete design system.
+
+Verify the onboarding flow before proceeding.
+
+## PHASE 3: VISION ASSISTANT
+
+Complete and test:
+
+- Live camera.
+- Scene description.
+- OCR.
+- Voice questions.
+- Auto-description.
+- Text-to-Speech.
+- Playback controls.
+
+## PHASE 4: SIGN COMMUNICATION
+
+Complete and test:
+
+- Speech-to-text.
+- Live captions.
+- Caption history.
+- Phrase-to-sign.
+- Quick replies.
+- Global sign-language selector.
+
+## PHASE 5: TWO-WAY SIGN COMMUNICATION
+
+Implement and test:
+
+- Speech/text-to-sign.
+- 3D avatar signing.
+- Camera-based sign recognition.
+- Sign-to-text.
+- Sign-to-speech.
+- Unified conversation history.
+- Full-screen camera and avatar.
+
+## PHASE 6: 3D SIGN LANGUAGE AVATAR
+
+Implement:
+
+- Rigged human avatar.
+- Hand and finger articulation.
+- Facial expressions.
+- Verified sign vocabulary.
+- Animation controller.
+- Playback controls.
+- Language-specific animation mappings.
+
+## PHASE 7: READING ASSISTANT
+
+Complete and test:
+
+- Text input.
+- OCR.
+- Simplification.
+- Summarization.
+- Read aloud.
+- Word highlighting.
+- Reading ruler.
+- Dyslexia-friendly display.
+
+## PHASE 8: SPEECH ASSISTANCE
+
+Implement and test:
+
+- Text-to-speech.
+- Quick phrase board.
+- Custom phrases.
+- Voice controls.
+
+## PHASE 9: SETTINGS AND PWA
+
+Implement and test:
+
+- Language settings.
+- Voice settings.
+- Visual settings.
+- High contrast.
+- Reduced motion.
+- LocalStorage persistence.
+- PWA installation.
+- Offline asset caching.
+
+## PHASE 10: FINAL TESTING
+
+Test the entire application.
+
+Do not stop when the landing page loads.
+
+Verify every feature independently and test the complete user journey.
+
+---
+
+# PART 19: QUALITY ASSURANCE
+
+Test the following scenarios:
+
+### Onboarding
+- Initial Hinglish greeting.
+- Manual disability selection.
+- Voice-based selection.
+- Correct dashboard navigation.
+
+### Vision
+- Camera permission.
+- Scene description.
+- OCR.
+- Voice question.
+- Spoken response.
+- Auto-description.
+
+### Sign
+- Microphone activation.
+- Live transcription.
+- Caption history.
+- Phrase matching.
+- Quick reply speech.
+
+### Two-Way Communication
+- Spoken message to sign.
+- Typed message to sign.
+- Sign recognition through camera.
+- Translated speech.
+- Conversation history.
+
+### 3D Avatar
+- Model loading.
+- Finger articulation.
+- Verified gesture playback.
+- Pause and resume.
+- Playback speed.
+- Mobile performance.
+
+### Reading
+- Text simplification.
+- Summarization.
+- OCR.
+- Read aloud.
+- Word highlighting.
+- Reading ruler.
+- Display preferences.
+
+### Speech
+- Typed text to speech.
+- Quick phrases.
+- Voice settings.
+
+### Settings
+- Language persistence.
+- Voice persistence.
+- Font persistence.
+- High-contrast mode.
+- Reduced motion.
+
+### Responsive Design
+Test:
+- 380px mobile width.
+- 430px mobile width.
+- Tablet.
+- Desktop.
+- Large desktop.
+
+### Accessibility
+Verify:
+- Keyboard navigation.
+- ARIA labels.
+- Screen-reader compatibility.
+- Focus indicators.
+- Touch target sizes.
+- Contrast.
+- Reduced motion.
+
+Fix all resolvable issues.
+
+---
+
+# PART 20: STRICT RULES
+
+These rules are mandatory.
+
+1. Do not build only the Sign Communication module.
+2. Do not ignore Vision Assistant.
+3. Do not ignore Reading Assistant.
+4. Do not ignore Speech Assistance.
+5. Do not ignore the landing page.
+6. Do not ignore Settings.
+7. Do not remove existing functionality.
+8. Do not create dead buttons.
+9. Do not use mock AI responses.
+10. Do not use fabricated sign-language translations.
+11. Do not use random hand animations as actual signs.
+12. Do not expose API keys.
+13. Do not leave unfinished TODOs.
+14. Do not claim unsupported features are working.
+15. Do not replace the existing application with a static UI demonstration.
+
+If an external API, dataset, model, or credential is required but unavailable:
+
+- Implement the integration architecture.
+- Identify the missing dependency.
+- Clearly document the limitation.
+- Never pretend that the feature is fully operational.
+
+Do not silently skip a feature.
+
+---
+
+# FINAL DELIVERABLES
+
+When development is complete, provide:
+
+1. Fully updated source code.
+2. Working frontend.
+3. Working backend.
+4. Complete API integrations.
+5. Updated package.json scripts.
+6. .env.example.
+7. Detailed README.md.
+8. Setup instructions.
+9. PWA configuration.
+10. Test checklist.
+11. Known limitations and external dependencies.
+
+The project must run using:
+
+npm run dev
+
+Installation must be documented.
+
+The final report must explicitly show the implementation status of ALL five accessibility experiences, onboarding, settings and 3D avatar.
+
+If a feature is incomplete, report it honestly.
+
+# FINAL PRODUCT VISION
+
+Accessibility Copilot should feel like a complete accessibility ecosystem.
+
+A blind person should be able to understand their surroundings through voice.
+
+A deaf person should be able to understand spoken communication through sign language.
+
+A person with dyslexia should be able to read and understand information comfortably.
+
+A non-speaking person should be able to communicate through synthesized speech.
+
+A deaf and non-speaking person who cannot read should be able to communicate with a hearing person through a simple camera-based and avatar-based interface.
+
+The entire experience should feel natural, intelligent, fast and inclusive.
+
+BUILD THE COMPLETE PRODUCT, NOT JUST ONE FEATURE.

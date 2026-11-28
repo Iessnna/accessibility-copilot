@@ -1,0 +1,96 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { HANDSHAPES } from './handshapes';
+import { resolveVerifiedSign, VERIFIED_SIGN_DICTIONARY } from './signDictionary';
+import {
+  auditDictionaryIntegrity,
+  compileSignSequence,
+  evaluateRecognitionResult,
+  MIN_RECOGNITION_CONFIDENCE,
+  QUICK_VISUAL_PHRASES,
+  sampleSequenceAtTime,
+} from './signEngine';
+
+test('dictionary integrity: all referenced handshapes exist in HANDSHAPES', () => {
+  const audit = auditDictionaryIntegrity();
+  assert.equal(audit.valid, true, `Missing handshapes: ${audit.missingHandshapes.join(', ')}`);
+  assert.ok(Object.keys(VERIFIED_SIGN_DICTIONARY).length >= 30);
+});
+
+test('fingerspelling resolves every letter A-Z with distinct handshapes', () => {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  for (const ch of alphabet) {
+    const entry = resolveVerifiedSign(`FS:${ch}`);
+    assert.ok(entry, `Missing fingerspell entry for ${ch}`);
+    assert.ok(HANDSHAPES[`FS_${ch}`], `Missing handshape FS_${ch}`);
+  }
+});
+
+test('all quick visual phrases compile cleanly with zero unmapped tokens', () => {
+  for (const phrase of QUICK_VISUAL_PHRASES) {
+    const compiled = compileSignSequence(phrase.glossIds, phrase.text, 'ASL', phrase.grammarNote);
+    assert.equal(compiled.unmappedTokens.length, 0);
+    assert.equal(compiled.items.length, phrase.glossIds.length);
+    assert.ok(compiled.totalDuration > 1.0);
+  }
+});
+
+test('compileSignSequence expands multi-letter FS: tokens and flags unverified glosses', () => {
+  const compiled = compileSignSequence(
+    ['HELLO', 'NAME', 'FS:MAYA', 'INVENTED_FAKE_SIGN'],
+    'Hello my name is Maya',
+    'ASL'
+  );
+  assert.equal(compiled.items.length, 6); // HELLO + NAME + M,A,Y,A
+  assert.deepEqual(compiled.unmappedTokens, ['INVENTED_FAKE_SIGN']);
+  assert.equal(compiled.items[2].gloss, 'FS:M');
+  assert.equal(compiled.items[5].gloss, 'FS:A');
+});
+
+test('sampleSequenceAtTime smoothly interpolates arms, fingers, and non-manual facial expressions', () => {
+  const compiled = compileSignSequence(['BATHROOM', 'WHERE'], 'Where is the bathroom?', 'ASL');
+  const atStart = sampleSequenceAtTime(compiled, 0);
+  assert.equal(atStart.activeIndex, -1);
+
+  const midFirst = sampleSequenceAtTime(compiled, compiled.items[0].startTime + 0.25);
+  assert.equal(midFirst.activeGloss, 'BATHROOM');
+  assert.equal(midFirst.activeIndex, 0);
+
+  const midSecond = sampleSequenceAtTime(compiled, compiled.items[1].startTime + 0.35);
+  assert.equal(midSecond.activeGloss, 'WHERE');
+  assert.equal(midSecond.activeIndex, 1);
+  // WH-questions must carry furrowed eyebrows non-manual marker
+  assert.ok(midSecond.face.browFurrow > 0.5);
+
+  const atEnd = sampleSequenceAtTime(compiled, compiled.totalDuration);
+  assert.equal(atEnd.activeIndex, -1);
+});
+
+test('evaluateRecognitionResult rejects low-confidence or empty translations honestly', () => {
+  const lowConfidence = evaluateRecognitionResult(
+    {
+      recognized: true,
+      confidence: MIN_RECOGNITION_CONFIDENCE - 0.15,
+      message: 'Maybe water?',
+      glosses: ['WATER'],
+    },
+    'ASL'
+  );
+  assert.equal(lowConfidence.recognized, false);
+  assert.equal(lowConfidence.message, '');
+  assert.ok(lowConfidence.retryReason && lowConfidence.retryReason.length > 10);
+
+  const reliable = evaluateRecognitionResult(
+    {
+      recognized: true,
+      confidence: 0.91,
+      message: 'I need water please.',
+      glosses: ['WATER', 'I_ME', 'NEED', 'PLEASE'],
+      nonManualCues: 'Polite slight forward lean',
+    },
+    'ISL'
+  );
+  assert.equal(reliable.recognized, true);
+  assert.equal(reliable.message, 'I need water please.');
+  assert.equal(reliable.signLanguage, 'ISL');
+});
