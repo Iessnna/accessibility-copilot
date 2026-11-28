@@ -99,6 +99,9 @@ export interface VerifiedSignEntry {
     | 'essential'
     | 'action'
     | 'time'
+    | 'place'
+    | 'people'
+    | 'emotion'
     | 'fingerspell';
   duration: number; // seconds at 1.0x speed
   expression: FacialExpression;

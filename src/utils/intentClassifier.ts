@@ -4,6 +4,7 @@ import type {
   SpokenLanguage,
 } from '../types/platform';
 import type { SignLanguageCode } from '../types/communication';
+import { ISL_PHRASE_LIBRARY } from '../sign/islPhraseLibrary';
 
 export interface IntentMatchResult {
   profile: AccessibilityProfile | null;
@@ -476,8 +477,27 @@ export function matchCuratedSignPhrase(
   let bestPhrase: CuratedSignPhrase | null = null;
   let bestLen = 0;
 
-  for (const phrase of CURATED_SIGN_PHRASES) {
+  const combined: CuratedSignPhrase[] = [
+    ...CURATED_SIGN_PHRASES,
+    ...ISL_PHRASE_LIBRARY.map((item) => ({
+      id: item.id,
+      label: item.english,
+      glossIdsByLang: item.glossIdsByLang,
+      matchPatterns: item.matchPatterns,
+      explanationByLang: item.explanationByLang,
+      category: (item.emergency
+        ? 'urgent'
+        : item.category === 'basic'
+          ? 'greeting'
+          : item.category === 'travel' || item.category === 'education'
+            ? 'question'
+            : 'need') as CuratedSignPhrase['category'],
+    })),
+  ];
+
+  for (const phrase of combined) {
     for (const pattern of phrase.matchPatterns) {
+      if (pattern.length < 2) continue;
       if (normalized.includes(pattern) && pattern.length > bestLen) {
         bestLen = pattern.length;
         bestPhrase = phrase;

@@ -2,6 +2,7 @@ import React, { Component, Suspense, lazy, useEffect, type ErrorInfo, type React
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { SettingsProvider } from './context/SettingsContext';
+import { SpeechProvider, useSpeechSynthesis } from './context/SpeechContext';
 import AppShell from './components/AppShell';
 import LandingOnboardingPage from './features/onboarding/LandingOnboardingPage';
 
@@ -14,11 +15,15 @@ const ReadingAssistantPage = lazy(() => import('./features/reading/ReadingAssist
 const SpeechAssistancePage = lazy(() => import('./features/speech/SpeechAssistancePage'));
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 
-function RouteScrollReset() {
+function RouteScrollAndSpeechReset() {
   const { pathname } = useLocation();
+  const { stop } = useSpeechSynthesis();
+
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0 });
-  }, [pathname]);
+    stop();
+  }, [pathname, stop]);
+
   return null;
 }
 
@@ -29,9 +34,9 @@ function PageLoader() {
       role="status"
       aria-live="polite"
     >
-      <div className="h-11 w-11 animate-spin rounded-full border-4 border-[#F7F4F7]/15 border-t-[#FF2D75]" />
-      <p className="font-display text-base font-bold text-[#F7F4F7]/85">
-        Loading Accessibility Experience...
+      <div className="h-11 w-11 animate-spin rounded-full border-4 border-[#E2E8EC] border-t-[#24B32B]" />
+      <p className="font-display text-base font-bold text-[#24262B]">
+        Loading Accessibility Copilot...
       </p>
     </div>
   );
@@ -65,14 +70,14 @@ class RouteErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
     if (this.state.hasError) {
       return (
         <div className="mx-auto max-w-xl px-6 py-16">
-          <div className="liquid-surface rounded-2xl border border-[#F7F4F7]/12 bg-[#151419] p-8 text-center">
-            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FF2D75]/15 text-[#FF4D9D] border border-[#FF2D75]/30">
+          <div className="surface-card rounded-2xl p-8 text-center">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-xl bg-[#E8F6E8] text-[#168C24]">
               <AlertTriangle className="h-7 w-7" aria-hidden="true" />
             </div>
-            <h1 className="font-display text-2xl font-extrabold text-[#F7F4F7]">
+            <h1 className="font-display text-2xl font-extrabold text-[#24262B]">
               This module ran into an issue
             </h1>
-            <p className="mt-2 text-sm text-[#A6A1AA]">
+            <p className="mt-2 text-sm text-[#777D87]">
               {this.state.message}
             </p>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -82,7 +87,7 @@ class RouteErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryStat
                   this.setState({ hasError: false, message: '' });
                   this.props.onResetPath();
                 }}
-                className="btn-3d btn-3d-primary px-5 py-3 text-sm"
+                className="btn-ac btn-ac-primary px-5 py-3 text-sm"
               >
                 <RotateCcw className="h-4 w-4" aria-hidden="true" />
                 <span>Return to Home</span>
@@ -102,7 +107,7 @@ function AppRoutes() {
 
   return (
     <AppShell>
-      <RouteScrollReset />
+      <RouteScrollAndSpeechReset />
       <RouteErrorBoundary onResetPath={() => navigate('/')}>
         <Suspense fallback={<PageLoader />}>
           <Routes>
@@ -126,9 +131,11 @@ function AppRoutes() {
 export default function App() {
   return (
     <SettingsProvider>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <SpeechProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </SpeechProvider>
     </SettingsProvider>
   );
 }

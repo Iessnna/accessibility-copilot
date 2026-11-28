@@ -379,6 +379,41 @@ export const HANDSHAPES: Record<string, HandShape> = {
     ring: { curl: 0.03, spread: 0.55 },
     pinky: { curl: 0.04, spread: 0.85 },
   },
+  NUM_6: {
+    thumb: { curl: 0.52, spread: 0.2, opposition: 0.85 },
+    index: { curl: 0.02, spread: 0.45 },
+    middle: { curl: 0.02, spread: 0.2 },
+    ring: { curl: 0.03, spread: 0.4 },
+    pinky: { curl: 0.72, spread: -0.15 },
+  },
+  NUM_7: {
+    thumb: { curl: 0.54, spread: 0.15, opposition: 0.86 },
+    index: { curl: 0.02, spread: 0.45 },
+    middle: { curl: 0.02, spread: 0.2 },
+    ring: { curl: 0.72, spread: -0.15 },
+    pinky: { curl: 0.04, spread: 0.55 },
+  },
+  NUM_8: {
+    thumb: { curl: 0.54, spread: 0.15, opposition: 0.86 },
+    index: { curl: 0.02, spread: 0.45 },
+    middle: { curl: 0.72, spread: -0.15 },
+    ring: { curl: 0.03, spread: 0.35 },
+    pinky: { curl: 0.04, spread: 0.55 },
+  },
+  NUM_9: {
+    thumb: { curl: 0.48, spread: 0.2, opposition: 0.88 },
+    index: { curl: 0.66, spread: -0.1 },
+    middle: { curl: 0.03, spread: 0.35 },
+    ring: { curl: 0.04, spread: 0.45 },
+    pinky: { curl: 0.05, spread: 0.55 },
+  },
+  NUM_10: {
+    thumb: { curl: 0.04, spread: 0.5, opposition: 0.12 },
+    index: { curl: 0.96, spread: -0.15 },
+    middle: { curl: 0.98, spread: -0.15 },
+    ring: { curl: 0.98, spread: -0.15 },
+    pinky: { curl: 0.98, spread: -0.15 },
+  },
 };
 
 export function getHandShape(name: string): HandShape {

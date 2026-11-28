@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import AvatarPanel from '../../components/AvatarPanel';
 import CameraSignPanel from '../../components/CameraSignPanel';
 import ConversationTimeline from '../../components/ConversationTimeline';
+import ISLPhraseLibrary from '../../components/ISLPhraseLibrary';
+import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { SignToVoiceIcon, SpeakToSignIcon } from '../../components/VisualIcons';
 import { useSettings } from '../../context/SettingsContext';
+import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { fetchServerHealth, translateTextToSign } from '../../services/api';
-import { speakAloud, stopSpeaking } from '../../services/speechService';
+import type { ISLPhraseEntry } from '../../sign/islPhraseLibrary';
 import {
   compileSignSequence,
   QUICK_VISUAL_PHRASES,
@@ -39,6 +42,7 @@ function createId(prefix: string): string {
 
 export default function TwoWaySignPage() {
   const { settings, updateSettings } = useSettings();
+  const speech = useSpeechSynthesis();
   const signLanguage = settings.signLanguage;
 
   const [direction, setDirection] = useState<CommunicationDirection>('A_TO_B');
@@ -78,22 +82,19 @@ export default function TwoWaySignPage() {
       });
     return () => {
       active = false;
-      stopSpeaking();
       translateAbortRef.current?.abort();
     };
   }, []);
 
   const speakWithPrefs = useCallback(
     (txt: string) => {
-      if (!txt) return;
-      speakAloud(txt, {
-        lang: settings.speechLanguage,
-        rate: settings.speechRate,
-        volume: settings.speechVolume,
-        voiceURI: settings.voiceURI,
+      if (!txt.trim()) return;
+      void speech.speak(txt, {
+        id: 'two-way-speech',
+        language: settings.speechLanguage,
       });
     },
-    [settings.speechLanguage, settings.speechRate, settings.speechVolume, settings.voiceURI]
+    [settings.speechLanguage, speech]
   );
 
   const startSequencePlayback = useCallback(
@@ -209,6 +210,35 @@ export default function TwoWaySignPage() {
           direction: 'A_TO_B',
           speaker: 'Person A',
           text: phrase.text,
+          signLanguage,
+          glossIds: compiled.items.map((i) => i.gloss),
+          grammarNote: compiled.grammarNote,
+          status: 'ready',
+          timestamp: formatTimeNow(),
+        },
+      ]);
+      startSequencePlayback(compiled, msgId);
+    },
+    [signLanguage, startSequencePlayback]
+  );
+
+  const handleTriggerISLPhrase = useCallback(
+    (phrase: ISLPhraseEntry) => {
+      setTranslationError(null);
+      const compiled = compileSignSequence(
+        phrase.glossIdsByLang[signLanguage],
+        phrase.english,
+        signLanguage,
+        phrase.explanationByLang[signLanguage]
+      );
+      const msgId = createId('msg-a');
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: msgId,
+          direction: 'A_TO_B',
+          speaker: 'Person A',
+          text: phrase.english,
           signLanguage,
           glossIds: compiled.items.map((i) => i.gloss),
           grammarNote: compiled.grammarNote,
@@ -351,21 +381,24 @@ export default function TwoWaySignPage() {
     .map((m) => `${m.speaker}: ${m.text}`);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Compact Header + Sign Language Selector */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF4D9D]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
             Two-Way Sign Communication Bridge
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#F7F4F7]">
+          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
             Face-to-Face Sign & Voice Dialogue
           </h1>
+          <p className="mt-1 text-sm text-[#777D87]">
+            Switch seamlessly between speaking to the 3D sign avatar and signing to the camera for spoken voice output.
+          </p>
         </div>
 
         <nav
           aria-label="Sign language standard"
-          className="flex items-center gap-1 rounded-xl border border-[#F7F4F7]/10 bg-[#151419] p-1 self-start sm:self-auto"
+          className="flex items-center gap-1 rounded-xl border border-[#E2E8EC] bg-white p-1 self-start sm:self-auto"
         >
           {SIGN_LANGUAGES.map((lang) => {
             const active = signLanguage === lang.code;
@@ -376,10 +409,8 @@ export default function TwoWaySignPage() {
                 onClick={() => updateSettings({ signLanguage: lang.code })}
                 aria-pressed={active}
                 title={lang.name}
-                className={`h-9 min-w-[44px] rounded-lg px-3 text-xs font-bold transition-colors ${
-                  active
-                    ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                    : 'text-[#A6A1AA] hover:text-[#F7F4F7]'
+                className={`h-9 min-w-[44px] rounded-lg px-3 text-xs font-semibold transition-colors cursor-pointer ${
+                  active ? 'bg-[#24B32B] text-white' : 'text-[#777D87] hover:text-[#24262B]'
                 }`}
               >
                 {lang.code}
@@ -404,15 +435,17 @@ export default function TwoWaySignPage() {
             setIsAvatarFullScreen(false);
             setIsCameraFullScreen(false);
           }}
-          className={`btn-3d !min-h-[76px] flex-col sm:flex-row sm:!justify-start gap-2 sm:gap-3.5 px-3 sm:px-6 py-3 text-center sm:text-left ${
-            direction === 'A_TO_B' ? 'btn-3d-primary' : 'btn-3d-surface'
+          className={`flex min-h-[76px] flex-col sm:flex-row items-center sm:justify-start gap-2 sm:gap-3.5 rounded-2xl border px-3 sm:px-5 py-3 text-center sm:text-left transition-all cursor-pointer ${
+            direction === 'A_TO_B'
+              ? 'border-[#24B32B] bg-[#24B32B] text-white shadow-sm'
+              : 'border-[#E2E8EC] bg-white text-[#24262B] hover:border-[#24B32B]'
           }`}
         >
           <span
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
               direction === 'A_TO_B'
-                ? 'bg-[#F7F4F7]/18 text-[#F7F4F7]'
-                : 'bg-[#FF2D75]/15 text-[#FF4D9D]'
+                ? 'bg-white/20 text-white'
+                : 'bg-[#E8F6E8] text-[#168C24]'
             }`}
           >
             <SpeakToSignIcon className="h-6 w-6" />
@@ -423,7 +456,7 @@ export default function TwoWaySignPage() {
             </span>
             <span
               className={`mt-0.5 block text-[11px] sm:text-xs whitespace-nowrap ${
-                direction === 'A_TO_B' ? 'text-[#F7F4F7]/85' : 'text-[#A6A1AA]'
+                direction === 'A_TO_B' ? 'text-white/90' : 'text-[#777D87]'
               }`}
             >
               Person A to Person B
@@ -440,15 +473,17 @@ export default function TwoWaySignPage() {
             setIsAvatarFullScreen(false);
             setIsCameraFullScreen(false);
           }}
-          className={`btn-3d !min-h-[76px] flex-col sm:flex-row sm:!justify-start gap-2 sm:gap-3.5 px-3 sm:px-6 py-3 text-center sm:text-left ${
-            direction === 'B_TO_A' ? 'btn-3d-secondary' : 'btn-3d-surface'
+          className={`flex min-h-[76px] flex-col sm:flex-row items-center sm:justify-start gap-2 sm:gap-3.5 rounded-2xl border px-3 sm:px-5 py-3 text-center sm:text-left transition-all cursor-pointer ${
+            direction === 'B_TO_A'
+              ? 'border-[#24B32B] bg-[#24B32B] text-white shadow-sm'
+              : 'border-[#E2E8EC] bg-white text-[#24262B] hover:border-[#24B32B]'
           }`}
         >
           <span
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
               direction === 'B_TO_A'
-                ? 'bg-[#F7F4F7]/18 text-[#F7F4F7]'
-                : 'bg-[#D946EF]/15 text-[#D946EF]'
+                ? 'bg-white/20 text-white'
+                : 'bg-[#E8F6E8] text-[#168C24]'
             }`}
           >
             <SignToVoiceIcon className="h-6 w-6" />
@@ -459,7 +494,7 @@ export default function TwoWaySignPage() {
             </span>
             <span
               className={`mt-0.5 block text-[11px] sm:text-xs whitespace-nowrap ${
-                direction === 'B_TO_A' ? 'text-[#F7F4F7]/85' : 'text-[#A6A1AA]'
+                direction === 'B_TO_A' ? 'text-white/90' : 'text-[#777D87]'
               }`}
             >
               Person B to Person A
@@ -468,10 +503,12 @@ export default function TwoWaySignPage() {
         </button>
       </div>
 
+      <SpeechStatusBar />
+
       {serverReady === false && (
         <div
           role="status"
-          className="rounded-xl border border-[#D946EF]/40 bg-[#D946EF]/12 px-4 py-3 text-sm text-[#F7F4F7]"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
         >
           Custom sentence translation and camera sign recognition require a configured server Gemini API key. Verified quick signs work offline immediately.
         </div>
@@ -492,6 +529,7 @@ export default function TwoWaySignPage() {
               errorMessage={translationError}
               isFullScreen={isAvatarFullScreen}
               appearance={settings.avatarAppearance}
+              onAppearanceChange={(app) => updateSettings({ avatarAppearance: app })}
               onToggleFullScreen={() => setIsAvatarFullScreen((v) => !v)}
               onPlay={handlePlay}
               onPause={handlePause}
@@ -527,6 +565,15 @@ export default function TwoWaySignPage() {
           }}
         />
       </div>
+
+      {direction === 'A_TO_B' && !isAvatarFullScreen && (
+        <ISLPhraseLibrary
+          signLanguage={signLanguage}
+          onSelectPhrase={handleTriggerISLPhrase}
+          compact
+          title={`Quick-Talk Verified ${signLanguage} Library`}
+        />
+      )}
     </div>
   );
 }

@@ -10,8 +10,8 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
   if (isInstalled) {
     if (compact) return null;
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#D946EF]/35 bg-[#D946EF]/12 px-3 py-1.5 text-xs font-semibold text-[#F7F4F7]">
-        <CheckCircle2 className="h-3.5 w-3.5 text-[#FF4D9D]" aria-hidden="true" />
+      <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#E8F6E8] px-3 py-1.5 text-xs font-semibold text-[#168C24]">
+        <CheckCircle2 className="h-3.5 w-3.5 text-[#24B32B]" aria-hidden="true" />
         App Installed
       </span>
     );
@@ -33,11 +33,11 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
           }
         }}
         aria-label="Install Accessibility Copilot app"
-        className={`btn-3d btn-3d-surface btn-3d-sm whitespace-nowrap ${
+        className={`btn-ac btn-ac-surface btn-ac-sm whitespace-nowrap ${
           compact ? 'px-3 text-xs' : 'px-4 text-sm'
         }`}
       >
-        <Download className="h-4 w-4 shrink-0 text-[#FF4D9D]" aria-hidden="true" />
+        <Download className="h-4 w-4 shrink-0 text-[#24B32B]" aria-hidden="true" />
         <span>{compact ? 'Install' : 'Install App'}</span>
       </button>
 
@@ -46,9 +46,9 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="ios-install-title"
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#292B31]/60 backdrop-blur-xs p-4"
         >
-          <div className="liquid-surface w-full max-w-md rounded-2xl p-6 text-[#F7F4F7]">
+          <div className="surface-card w-full max-w-md rounded-2xl p-6 text-[#24262B]">
             <div className="flex items-start justify-between gap-4">
               <h2 id="ios-install-title" className="font-display text-lg font-bold">
                 Install on iPhone / iPad
@@ -57,17 +57,17 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
                 type="button"
                 onClick={() => setShowIOSGuide(false)}
                 aria-label="Close install instructions"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#201D24] text-[#F7F4F7]"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <ol className="mt-4 space-y-2.5 text-sm text-[#A6A1AA] list-decimal pl-5">
+            <ol className="mt-4 space-y-2.5 text-sm text-[#777D87] list-decimal pl-5">
               <li>
-                Tap the <Share className="inline h-4 w-4 text-[#FF4D9D] mx-0.5" /> Share icon in Safari.
+                Tap the <Share className="inline h-4 w-4 text-[#24B32B] mx-0.5" /> Share icon in Safari.
               </li>
-              <li>Scroll down and tap <strong className="text-[#F7F4F7]">Add to Home Screen</strong>.</li>
-              <li>Tap <strong className="text-[#F7F4F7]">Add</strong> to launch Accessibility Copilot offline-ready.</li>
+              <li>Scroll down and tap <strong className="text-[#24262B]">Add to Home Screen</strong>.</li>
+              <li>Tap <strong className="text-[#24262B]">Add</strong> to launch Accessibility Copilot offline-ready.</li>
             </ol>
           </div>
         </div>
@@ -84,10 +84,10 @@ export function OfflineIndicator() {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-4 left-4 right-4 md:left-auto md:right-4 z-40 flex items-center gap-2.5 rounded-xl border border-[#FF2D75]/55 bg-[#151419] px-4 py-3 text-sm font-medium text-[#F7F4F7] shadow-2xl"
+      className="fixed bottom-20 md:bottom-4 left-4 right-4 md:left-auto md:right-4 z-40 flex items-center gap-2.5 rounded-xl bg-[#292B31] px-4 py-3 text-sm font-medium text-white shadow-xl"
     >
-      <WifiOff className="h-4 w-4 shrink-0 text-[#FF4D9D]" aria-hidden="true" />
-      <span>Offline mode: Local CV, saved phrases, speech, and 3D avatar remain available; cloud AI requires internet.</span>
+      <WifiOff className="h-4 w-4 shrink-0 text-[#24B32B]" aria-hidden="true" />
+      <span>Offline mode: Local tools, saved phrases, and 3D avatar remain available.</span>
     </div>
   );
 }

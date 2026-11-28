@@ -10,20 +10,19 @@ import {
   Volume2,
 } from 'lucide-react';
 import { PWAInstallButton } from '../../components/PWAControls';
+import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
+import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
-import { requestCameraStream, stopCameraStream } from '../../services/cameraService';
 import {
-  getAvailableVoices,
-  inspectHindiVoiceSupport,
-  speakAloud,
-  subscribeToVoicesChanged,
-} from '../../services/speechService';
+  requestCameraStream,
+  stopCameraStream,
+  type CameraDeviceInfo,
+} from '../../services/cameraService';
 import type { SignLanguageCode } from '../../types/communication';
 import type {
   AccessibilityProfile,
   FontPreference,
-  HindiVoiceDiagnostics,
   ReadingTheme,
   SpokenLanguage,
 } from '../../types/platform';
@@ -32,16 +31,16 @@ export default function SettingsPage() {
   const navigate = useNavigate();
   const { settings, updateSettings, updateReading, applyProfilePreset, resetSettings } =
     useSettings();
+  const speech = useSpeechSynthesis();
   const { isInstalled } = usePWAInstall();
 
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [hindiDiag, setHindiDiag] = useState<HindiVoiceDiagnostics>(() =>
-    inspectHindiVoiceSupport()
-  );
   const [camPerm, setCamPerm] = useState<string>('prompt / unknown');
   const [micPerm, setMicPerm] = useState<string>('prompt / unknown');
 
   const [testingCamera, setTestingCamera] = useState(false);
+  const [cameraDevices, setCameraDevices] = useState<CameraDeviceInfo[]>([]);
+  const [activeCameraId, setActiveCameraId] = useState('');
+  const [activeCameraLabel, setActiveCameraLabel] = useState('');
   const [testingMic, setTestingMic] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [deviceTestMsg, setDeviceTestMsg] = useState<string | null>(null);
@@ -53,13 +52,6 @@ export default function SettingsPage() {
   const rafRef = useRef<number>(0);
 
   useEffect(() => {
-    const loadVoices = () => {
-      setVoices(getAvailableVoices());
-      setHindiDiag(inspectHindiVoiceSupport());
-    };
-    loadVoices();
-    const unsub = subscribeToVoicesChanged(loadVoices);
-
     if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
       navigator.permissions
         .query({ name: 'camera' as PermissionName })
@@ -72,7 +64,6 @@ export default function SettingsPage() {
     }
 
     return () => {
-      unsub();
       stopCameraStream(camStreamRef.current);
       stopCameraStream(micStreamRef.current);
       window.cancelAnimationFrame(rafRef.current);
@@ -87,19 +78,27 @@ export default function SettingsPage() {
     }
   }, [testingCamera]);
 
-  const handleToggleCameraTest = async () => {
-    if (testingCamera) {
+  const handleToggleCameraTest = async (preferredDeviceId?: string) => {
+    if (testingCamera && !preferredDeviceId) {
       stopCameraStream(camStreamRef.current);
       camStreamRef.current = null;
       setTestingCamera(false);
       return;
     }
     setDeviceTestMsg(null);
+    stopCameraStream(camStreamRef.current);
     try {
-      const res = await requestCameraStream('user');
+      const res = await requestCameraStream('user', preferredDeviceId);
       camStreamRef.current = res.stream;
+      setCameraDevices(res.devices);
+      setActiveCameraId(res.activeDeviceId);
+      setActiveCameraLabel(res.activeLabel);
       setTestingCamera(true);
       setCamPerm('granted');
+      if (testVideoRef.current) {
+        testVideoRef.current.srcObject = res.stream;
+        testVideoRef.current.play().catch(() => {});
+      }
     } catch (err) {
       setCamPerm('denied / unavailable');
       setDeviceTestMsg(err instanceof Error ? err.message : 'Camera test failed.');
@@ -153,39 +152,41 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF4D9D]">
-            Settings & Accessibility Preferences
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#F7F4F7]">
-            Personalize Accessibility Copilot
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
+            Settings & Preferences
           </h1>
+          <p className="mt-1 text-sm text-[#777D87]">
+            Configure languages, natural Hindi/English voice, display, and device checks.
+          </p>
         </div>
         <button
           type="button"
           onClick={resetSettings}
-          className="btn-3d btn-3d-surface !min-h-[44px] self-start sm:self-auto px-4 text-xs"
+          className="btn-ac btn-ac-surface btn-ac-sm self-start sm:self-auto px-4 text-xs"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          <span>Reset All Preferences</span>
+          <span>Reset Preferences</span>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <SpeechStatusBar />
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Language Settings */}
-        <section className="liquid-surface rounded-2xl p-5 space-y-4">
-          <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
+        <section className="surface-card rounded-2xl p-6 space-y-4">
+          <h2 className="font-display text-lg font-bold text-[#24262B]">
             Language Settings
           </h2>
 
           {(
             [
-              { key: 'appLanguage' as const, label: 'Application Interface Language' },
+              { key: 'appLanguage' as const, label: 'Interface Language' },
               { key: 'aiLanguage' as const, label: 'AI Response Language' },
               { key: 'speechLanguage' as const, label: 'Speech & Voice Language' },
             ]
           ).map((field) => (
             <div key={field.key}>
-              <p className="text-xs font-semibold text-[#A6A1AA] mb-1.5">{field.label}</p>
+              <p className="text-xs font-semibold text-[#777D87] mb-1.5">{field.label}</p>
               <div className="grid grid-cols-3 gap-2">
                 {(['hinglish', 'hindi', 'english'] as SpokenLanguage[]).map((lang) => (
                   <button
@@ -193,10 +194,10 @@ export default function SettingsPage() {
                     type="button"
                     onClick={() => updateSettings({ [field.key]: lang })}
                     aria-pressed={settings[field.key] === lang}
-                    className={`rounded-xl py-2 text-xs font-bold capitalize transition-colors ${
+                    className={`rounded-xl py-2.5 text-xs font-semibold capitalize transition-colors ${
                       settings[field.key] === lang
-                        ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                        : 'border border-[#F7F4F7]/12 bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                        ? 'bg-[#24B32B] text-white'
+                        : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                     }`}
                   >
                     {lang}
@@ -206,9 +207,9 @@ export default function SettingsPage() {
             </div>
           ))}
 
-          <div className="border-t border-[#F7F4F7]/10 pt-4">
-            <p className="text-xs font-semibold text-[#A6A1AA] mb-1.5">
-              Sign Language Standard (Separate from Spoken Language)
+          <div className="border-t border-[#E2E8EC] pt-4">
+            <p className="text-xs font-semibold text-[#777D87] mb-1.5">
+              Sign Language Standard
             </p>
             <div className="grid grid-cols-3 gap-2">
               {(['ASL', 'BSL', 'ISL'] as SignLanguageCode[]).map((code) => (
@@ -217,10 +218,10 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => updateSettings({ signLanguage: code })}
                   aria-pressed={settings.signLanguage === code}
-                  className={`rounded-xl py-2 text-xs font-bold transition-colors ${
+                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors ${
                     settings.signLanguage === code
-                      ? 'bg-[#D946EF] text-[#F7F4F7]'
-                      : 'border border-[#F7F4F7]/12 bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                      ? 'bg-[#292B31] text-white'
+                      : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                   }`}
                 >
                   {code}
@@ -230,60 +231,55 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* Speech Settings + Live Indian Hindi Voice Diagnostics */}
-        <section className="liquid-surface rounded-2xl p-5 space-y-4">
-          <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
-            Speech & Indian Hindi Voice Diagnostics
+        {/* Speech & Hindi Voice Diagnostics */}
+        <section className="surface-card rounded-2xl p-6 space-y-4">
+          <h2 className="font-display text-lg font-bold text-[#24262B]">
+            Voice & Hindi Speech Engine
           </h2>
 
-          {/* Live Hindi / Indian English Voice Detection Card */}
-          <div className="rounded-xl border border-[#F7F4F7]/12 bg-[#201D24] p-3.5 space-y-1.5">
+          <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5 space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-[#F7F4F7]">Browser Voice Engine Status</span>
+              <span className="font-semibold text-[#24262B]">Browser Voice Detection</span>
               <span
-                className={`font-mono font-bold ${
-                  hindiDiag.hasHindiVoice ? 'text-emerald-400' : 'text-[#FF4D9D]'
+                className={`font-mono font-semibold ${
+                  speech.hindiDiagnostics.hasHindiVoice ? 'text-[#168C24]' : 'text-[#292B31]'
                 }`}
               >
-                {hindiDiag.hasHindiVoice
+                {speech.hindiDiagnostics.hasHindiVoice
                   ? 'Native hi-IN Ready'
-                  : hindiDiag.hasIndianEnglishVoice
-                    ? 'en-IN Fallback'
-                    : 'No hi-IN Voice Installed'}
+                  : 'Gemini Neural Hindi Active'}
               </span>
             </div>
-            <p className="text-xs leading-relaxed text-[#A6A1AA]">{hindiDiag.statusMessage}</p>
-            {(hindiDiag.recommendedHindiVoiceName || hindiDiag.recommendedIndianEnglishVoiceName) && (
-              <p className="font-mono text-[11px] text-[#FF4D9D]">
-                Preferred voice:{' '}
-                {hindiDiag.recommendedHindiVoiceName ?? hindiDiag.recommendedIndianEnglishVoiceName}
-              </p>
-            )}
+            <p className="text-xs leading-relaxed text-[#777D87]">
+              {speech.hindiDiagnostics.hasHindiVoice
+                ? speech.hindiDiagnostics.statusMessage
+                : 'No native Hindi (hi-IN) browser voice found on this device. Accessibility Copilot automatically uses natural Indian Hindi cloud speech so audio always works clearly.'}
+            </p>
           </div>
 
-          <label className="flex items-center justify-between rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] px-4 py-3 text-sm font-semibold text-[#F7F4F7] cursor-pointer">
-            <span>Auto-Speak AI Responses & Translations</span>
+          <label className="flex items-center justify-between rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 py-3 text-sm font-medium text-[#24262B] cursor-pointer">
+            <span>Auto-Speak AI Responses</span>
             <input
               type="checkbox"
               checked={settings.autoSpeak}
               onChange={(e) => updateSettings({ autoSpeak: e.target.checked })}
-              className="h-4 w-4 accent-[#FF2D75]"
+              className="h-4 w-4 accent-[#24B32B]"
             />
           </label>
 
-          {voices.length > 0 && (
+          {speech.voices.length > 0 && (
             <div>
-              <label htmlFor="set-voice" className="block text-xs font-semibold text-[#A6A1AA] mb-1.5">
-                Preferred System Voice
+              <label htmlFor="set-voice" className="block text-xs font-semibold text-[#777D87] mb-1.5">
+                Preferred Browser Voice
               </label>
               <select
                 id="set-voice"
                 value={settings.voiceURI}
-                onChange={(e) => updateSettings({ voiceURI: e.target.value })}
-                className="w-full rounded-xl border border-[#F7F4F7]/15 bg-[#201D24] px-3 py-2.5 text-xs text-[#F7F4F7]"
+                onChange={(e) => speech.setVoice(e.target.value)}
+                className="w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3 py-2.5 text-xs text-[#24262B] focus:border-[#24B32B] focus:outline-none"
               >
                 <option value="">Automatic Best Indian Hindi / English Match</option>
-                {voices.map((v) => (
+                {speech.voices.map((v) => (
                   <option key={v.voiceURI} value={v.voiceURI}>
                     {v.name} ({v.lang})
                   </option>
@@ -292,10 +288,10 @@ export default function SettingsPage() {
             </div>
           )}
 
-          <div className="text-[#F7F4F7]">
-            <div className="flex justify-between text-xs font-semibold mb-1">
+          <div>
+            <div className="flex justify-between text-xs font-semibold text-[#24262B] mb-1">
               <label htmlFor="set-rate">Speech Speed</label>
-              <span className="font-mono text-[#A6A1AA]">{settings.speechRate.toFixed(1)}x</span>
+              <span className="font-mono text-[#168C24]">{settings.speechRate.toFixed(1)}x</span>
             </div>
             <input
               id="set-rate"
@@ -304,15 +300,15 @@ export default function SettingsPage() {
               max={1.6}
               step={0.1}
               value={settings.speechRate}
-              onChange={(e) => updateSettings({ speechRate: Number(e.target.value) })}
-              className="w-full accent-[#FF2D75]"
+              onChange={(e) => speech.setRate(Number(e.target.value))}
+              className="w-full accent-[#24B32B]"
             />
           </div>
 
-          <div className="text-[#F7F4F7]">
-            <div className="flex justify-between text-xs font-semibold mb-1">
+          <div>
+            <div className="flex justify-between text-xs font-semibold text-[#24262B] mb-1">
               <label htmlFor="set-volume">Speech Volume</label>
-              <span className="font-mono text-[#A6A1AA]">{Math.round(settings.speechVolume * 100)}%</span>
+              <span className="font-mono text-[#168C24]">{Math.round(settings.speechVolume * 100)}%</span>
             </div>
             <input
               id="set-volume"
@@ -322,7 +318,7 @@ export default function SettingsPage() {
               step={0.1}
               value={settings.speechVolume}
               onChange={(e) => updateSettings({ speechVolume: Number(e.target.value) })}
-              className="w-full accent-[#D946EF]"
+              className="w-full accent-[#24B32B]"
             />
           </div>
 
@@ -330,71 +326,65 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() =>
-                speakAloud(
+                void speech.speak(
                   settings.speechLanguage === 'hinglish'
                     ? 'Namaste! Accessibility Copilot ki aawaz bilkul clear aur natural hai.'
                     : settings.speechLanguage === 'hindi'
                       ? 'नमस्ते! एक्सेसिबिलिटी कोपायलट की हिंदी आवाज़ तैयार है।'
                       : 'Hello! Accessibility Copilot voice output is ready.',
-                  {
-                    lang: settings.speechLanguage,
-                    rate: settings.speechRate,
-                    volume: settings.speechVolume,
-                    voiceURI: settings.voiceURI,
-                  }
+                  { language: settings.speechLanguage, id: 'settings-test-voice' }
                 )
               }
-              className="btn-3d btn-3d-primary !min-h-[44px] px-4 text-xs"
+              className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
             >
               <Volume2 className="h-4 w-4" />
-              <span>Test Voice Output</span>
+              <span>Test Voice</span>
             </button>
 
             <button
               type="button"
               onClick={() =>
-                speakAloud('नमस्ते! आपके सामने रास्ता साफ़ है।', {
-                  lang: 'hindi',
-                  rate: settings.speechRate,
-                  volume: settings.speechVolume,
+                void speech.speak('नमस्ते! आपके सामने रास्ता साफ़ है।', {
+                  language: 'hindi',
+                  id: 'settings-test-hindi',
                 })
               }
-              className="btn-3d btn-3d-surface !min-h-[44px] px-4 text-xs"
+              className="btn-ac btn-ac-secondary btn-ac-sm px-4 text-xs"
             >
-              <Volume2 className="h-4 w-4 text-[#FF4D9D]" />
+              <Volume2 className="h-4 w-4 text-[#168C24]" />
               <span>Test Hindi (hi-IN)</span>
             </button>
           </div>
         </section>
 
         {/* Visual Accessibility */}
-        <section className="liquid-surface rounded-2xl p-5 space-y-4">
-          <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
+        <section className="surface-card rounded-2xl p-6 space-y-4">
+          <h2 className="font-display text-lg font-bold text-[#24262B]">
             Visual Accessibility
           </h2>
 
-          <label className="flex items-center justify-between rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] px-4 py-3 text-sm font-semibold text-[#F7F4F7] cursor-pointer">
+          <label className="flex items-center justify-between rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 py-3 text-sm font-medium text-[#24262B] cursor-pointer">
             <span>High-Contrast Mode</span>
             <input
               type="checkbox"
               checked={settings.highContrast}
               onChange={(e) => updateSettings({ highContrast: e.target.checked })}
-              className="h-4 w-4 accent-[#FF2D75]"
+              className="h-4 w-4 accent-[#24B32B]"
             />
           </label>
 
-          <label className="flex items-center justify-between rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] px-4 py-3 text-sm font-semibold text-[#F7F4F7] cursor-pointer">
-            <span>Reduced Motion (Disable Transitions)</span>
+          <label className="flex items-center justify-between rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 py-3 text-sm font-medium text-[#24262B] cursor-pointer">
+            <span>Reduced Motion</span>
             <input
               type="checkbox"
               checked={settings.reducedMotion}
               onChange={(e) => updateSettings({ reducedMotion: e.target.checked })}
-              className="h-4 w-4 accent-[#FF2D75]"
+              className="h-4 w-4 accent-[#24B32B]"
             />
           </label>
 
           <div>
-            <p className="text-xs font-semibold text-[#A6A1AA] mb-1.5">Global Text Size</p>
+            <p className="text-xs font-semibold text-[#777D87] mb-1.5">Global Text Size</p>
             <div className="grid grid-cols-3 gap-2">
               {(['normal', 'large', 'xlarge'] as const).map((sz) => (
                 <button
@@ -402,10 +392,10 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => updateSettings({ textSize: sz })}
                   aria-pressed={settings.textSize === sz}
-                  className={`rounded-xl py-2 text-xs font-bold uppercase transition-colors ${
+                  className={`rounded-xl py-2.5 text-xs font-semibold capitalize transition-colors ${
                     settings.textSize === sz
-                      ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                      : 'border border-[#F7F4F7]/12 bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                      ? 'bg-[#24B32B] text-white'
+                      : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                   }`}
                 >
                   {sz}
@@ -415,11 +405,11 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-[#A6A1AA] mb-1.5">Interface Font</p>
+            <p className="text-xs font-semibold text-[#777D87] mb-1.5">Interface Font</p>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
-                  { id: 'default', label: 'Manrope / Inter' },
+                  { id: 'default', label: 'Default' },
                   { id: 'lexend', label: 'Lexend' },
                   { id: 'dyslexic', label: 'Wide Dyslexia' },
                 ] as Array<{ id: FontPreference; label: string }>
@@ -429,10 +419,10 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => updateSettings({ fontPreference: f.id })}
                   aria-pressed={settings.fontPreference === f.id}
-                  className={`rounded-xl py-2 text-xs font-bold transition-colors ${
+                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors ${
                     settings.fontPreference === f.id
-                      ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                      : 'border border-[#F7F4F7]/12 bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                      ? 'bg-[#24B32B] text-white'
+                      : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                   }`}
                 >
                   {f.label}
@@ -442,13 +432,13 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-[#A6A1AA] mb-1.5">Reading Theme Preset</p>
+            <p className="text-xs font-semibold text-[#777D87] mb-1.5">Reading Theme</p>
             <div className="grid grid-cols-3 gap-2">
               {(
                 [
                   { id: 'warm-cream', label: 'Warm Cream' },
                   { id: 'pale-blue', label: 'Pale Blue' },
-                  { id: 'dark-mode', label: 'Dark Mode' },
+                  { id: 'dark-mode', label: 'Charcoal Dark' },
                 ] as Array<{ id: ReadingTheme; label: string }>
               ).map((t) => (
                 <button
@@ -456,10 +446,10 @@ export default function SettingsPage() {
                   type="button"
                   onClick={() => updateReading({ theme: t.id })}
                   aria-pressed={settings.reading.theme === t.id}
-                  className={`rounded-xl py-2 text-xs font-bold transition-colors ${
+                  className={`rounded-xl py-2.5 text-xs font-semibold transition-colors ${
                     settings.reading.theme === t.id
-                      ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                      : 'border border-[#F7F4F7]/12 bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                      ? 'bg-[#24B32B] text-white'
+                      : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                   }`}
                 >
                   {t.label}
@@ -470,20 +460,20 @@ export default function SettingsPage() {
         </section>
 
         {/* Camera & Microphone + Profile & PWA */}
-        <section className="space-y-5">
-          <div className="liquid-surface rounded-2xl p-5 space-y-4">
-            <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
-              Camera & Microphone Diagnostics
+        <section className="space-y-6">
+          <div className="surface-card rounded-2xl p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold text-[#24262B]">
+              Camera & Microphone Check
             </h2>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] p-3">
-                <p className="font-semibold text-[#A6A1AA]">Camera Status</p>
-                <p className="mt-0.5 font-mono font-bold capitalize text-[#F7F4F7]">{camPerm}</p>
+              <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5">
+                <p className="font-medium text-[#777D87]">Camera</p>
+                <p className="mt-0.5 font-mono font-semibold capitalize text-[#24262B]">{camPerm}</p>
               </div>
-              <div className="rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] p-3">
-                <p className="font-semibold text-[#A6A1AA]">Microphone Status</p>
-                <p className="mt-0.5 font-mono font-bold capitalize text-[#F7F4F7]">{micPerm}</p>
+              <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5">
+                <p className="font-medium text-[#777D87]">Microphone</p>
+                <p className="mt-0.5 font-mono font-semibold capitalize text-[#24262B]">{micPerm}</p>
               </div>
             </div>
 
@@ -491,38 +481,65 @@ export default function SettingsPage() {
               <button
                 type="button"
                 onClick={() => void handleToggleCameraTest()}
-                className="btn-3d btn-3d-primary !min-h-[44px] px-4 text-xs"
+                className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
               >
                 {testingCamera ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
-                <span>{testingCamera ? 'Stop Camera Test' : 'Test Camera'}</span>
+                <span>{testingCamera ? 'Stop Camera' : 'Test Camera'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => void handleToggleMicTest()}
-                className="btn-3d btn-3d-secondary !min-h-[44px] px-4 text-xs"
+                className="btn-ac btn-ac-secondary btn-ac-sm px-4 text-xs"
               >
                 {testingMic ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
-                <span>{testingMic ? 'Stop Mic Test' : 'Test Microphone'}</span>
+                <span>{testingMic ? 'Stop Mic' : 'Test Microphone'}</span>
               </button>
             </div>
 
             {testingCamera && (
-              <video
-                ref={testVideoRef}
-                autoPlay
-                playsInline
-                muted
-                className="h-40 w-full rounded-xl bg-black object-cover"
-              />
+              <div className="space-y-2.5">
+                {cameraDevices.length > 1 && (
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="settings-cam-select" className="text-xs font-semibold text-[#777D87] whitespace-nowrap">
+                      Camera:
+                    </label>
+                    <select
+                      id="settings-cam-select"
+                      value={activeCameraId}
+                      onChange={(e) => void handleToggleCameraTest(e.target.value)}
+                      className="h-9 flex-1 rounded-lg border border-[#E2E8EC] bg-[#F2F8FC] px-2.5 text-xs text-[#24262B]"
+                    >
+                      {cameraDevices.map((dev) => (
+                        <option key={dev.deviceId} value={dev.deviceId}>
+                          {dev.label}
+                          {dev.isVirtual ? ' (Virtual)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <video
+                  ref={testVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="h-44 w-full rounded-xl bg-[#292B31] object-cover"
+                />
+                {activeCameraLabel && (
+                  <p className="font-mono text-[11px] text-[#777D87]">
+                    Active camera: <span className="text-[#24262B]">{activeCameraLabel}</span>
+                  </p>
+                )}
+              </div>
             )}
 
             {testingMic && (
               <div className="space-y-1">
-                <p className="text-xs font-semibold text-[#F7F4F7]">Live Microphone Input Level</p>
-                <div className="h-3 w-full overflow-hidden rounded-full bg-[#201D24]">
+                <p className="text-xs font-semibold text-[#24262B]">Live Microphone Level</p>
+                <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#E2E8EC]">
                   <div
-                    className="h-full bg-[#FF2D75] transition-all duration-75"
+                    className="h-full bg-[#24B32B] transition-all duration-75"
                     style={{ width: `${micLevel}%` }}
                   />
                 </div>
@@ -530,25 +547,16 @@ export default function SettingsPage() {
             )}
 
             {deviceTestMsg && (
-              <p role="alert" className="text-xs font-medium text-[#FF4D9D]">
+              <p role="alert" className="text-xs font-medium text-red-700">
                 {deviceTestMsg}
               </p>
             )}
           </div>
 
-          <div className="liquid-surface rounded-2xl p-5 space-y-4">
-            <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
-              Accessibility Profiles & App Installation (PWA)
+          <div className="surface-card rounded-2xl p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold text-[#24262B]">
+              Quick Profiles & App Install
             </h2>
-
-            {settings.selectedProfiles.length > 0 && (
-              <p className="text-xs text-[#A6A1AA]">
-                Active onboarding selections:{' '}
-                <strong className="text-[#FF4D9D] capitalize">
-                  {settings.selectedProfiles.join(', ')}
-                </strong>
-              </p>
-            )}
 
             <div className="flex flex-wrap gap-2">
               {(
@@ -567,10 +575,10 @@ export default function SettingsPage() {
                     const route = applyProfilePreset(prof.id);
                     navigate(route);
                   }}
-                  className={`rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                  className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
                     settings.selectedProfile === prof.id
-                      ? 'border-[#FF2D75] bg-[#FF2D75] text-[#F7F4F7]'
-                      : 'border-[#F7F4F7]/12 bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                      ? 'bg-[#24B32B] text-white'
+                      : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                   }`}
                 >
                   {prof.label}
@@ -578,18 +586,18 @@ export default function SettingsPage() {
               ))}
             </div>
 
-            <div className="rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-4 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-bold text-[#F7F4F7]">Progressive Web App (PWA)</p>
-                <p className="mt-0.5 text-xs text-[#A6A1AA]">
+                <p className="text-xs font-bold text-[#24262B]">Install App (PWA)</p>
+                <p className="mt-0.5 text-xs text-[#777D87]">
                   {isInstalled
-                    ? 'Running in installed standalone app mode.'
-                    : 'Install Accessibility Copilot on your home screen for offline cached access.'}
+                    ? 'Running in standalone app mode.'
+                    : 'Install on your home screen for quick offline access.'}
                 </p>
               </div>
               {isInstalled ? (
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400">
-                  <CheckCircle2 className="h-4 w-4" />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#168C24]">
+                  <CheckCircle2 className="h-4 w-4 text-[#24B32B]" />
                   Installed
                 </span>
               ) : (

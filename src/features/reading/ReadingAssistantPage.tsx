@@ -23,7 +23,9 @@ import {
   Upload,
   Volume2,
 } from 'lucide-react';
+import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
+import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import {
   defineWord,
   extractTextOcr,
@@ -36,14 +38,6 @@ import {
   stopCameraStream,
 } from '../../services/cameraService';
 import { consumeQueuedReadingText } from '../../services/signBridgeService';
-import {
-  getAvailableVoices,
-  pauseSpeaking,
-  resumeSpeaking,
-  speakAloud,
-  stopSpeaking,
-  subscribeToVoicesChanged,
-} from '../../services/speechService';
 import {
   findWordIndexAtCharOffset,
   tokenizeForSpeechHighlight,
@@ -59,29 +53,30 @@ const THEME_STYLES: Record<
 > = {
   'warm-cream': {
     bg: 'bg-[#FAF5EB]',
-    text: 'text-[#20211F]',
-    border: 'border-[#20211F]/15',
-    highlight: 'bg-[#FF2D75]/25 text-[#20211F]',
+    text: 'text-[#24262B]',
+    border: 'border-[#E6DEC8]',
+    highlight: 'bg-[#24B32B]/25 text-[#143D17]',
     label: 'Warm Cream',
   },
   'pale-blue': {
-    bg: 'bg-[#EAF1F8]',
-    text: 'text-[#18222C]',
-    border: 'border-[#18222C]/15',
-    highlight: 'bg-[#FF2D75]/25 text-[#18222C]',
+    bg: 'bg-[#EEF6FC]',
+    text: 'text-[#1E293B]',
+    border: 'border-[#CFE0EE]',
+    highlight: 'bg-[#24B32B]/25 text-[#143D17]',
     label: 'Pale Blue',
   },
   'dark-mode': {
-    bg: 'bg-[#151419]',
-    text: 'text-[#F7F4F7]',
-    border: 'border-[#F7F4F7]/15',
-    highlight: 'bg-[#FF2D75] text-[#F7F4F7]',
-    label: 'Dark Mode',
+    bg: 'bg-[#292B31]',
+    text: 'text-white',
+    border: 'border-[#383B43]',
+    highlight: 'bg-[#24B32B] text-white',
+    label: 'Charcoal Dark',
   },
 };
 
 export default function ReadingAssistantPage() {
-  const { settings, updateSettings, updateReading } = useSettings();
+  const { settings, updateReading } = useSettings();
+  const speech = useSpeechSynthesis();
   const reading = settings.reading;
 
   const [sourceText, setSourceText] = useState(SAMPLE_PASSAGE);
@@ -99,8 +94,6 @@ export default function ReadingAssistantPage() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [speechState, setSpeechState] = useState<'idle' | 'playing' | 'paused'>('idle');
   const [activeWordIdx, setActiveWordIdx] = useState(-1);
   const [activeSentenceIdx, setActiveSentenceIdx] = useState(0);
 
@@ -122,15 +115,8 @@ export default function ReadingAssistantPage() {
   }, []);
 
   useEffect(() => {
-    const loadVoices = () => setVoices(getAvailableVoices());
-    loadVoices();
-    return subscribeToVoicesChanged(loadVoices);
-  }, []);
-
-  useEffect(() => {
     return () => {
       stopCameraStream(streamRef.current);
-      stopSpeaking();
     };
   }, []);
 
@@ -154,6 +140,9 @@ export default function ReadingAssistantPage() {
     [activeText]
   );
 
+  const isReadingThisPage =
+    speech.activeId === 'reading-passage' && (speech.isSpeaking || speech.isPaused || speech.isLoadingAudio);
+
   const progressPct = useMemo(() => {
     if (tokens.length === 0 || activeWordIdx < 0) return 0;
     return Math.min(100, Math.round(((activeWordIdx + 1) / tokens.length) * 100));
@@ -176,12 +165,9 @@ export default function ReadingAssistantPage() {
         setActiveSentenceIdx(startSentenceIdx);
       }
 
-      speakAloud(targetText, {
-        lang: settings.speechLanguage,
-        rate: settings.speechRate,
-        volume: settings.speechVolume,
-        voiceURI: settings.voiceURI,
-        onStart: () => setSpeechState('playing'),
+      void speech.speak(targetText, {
+        id: 'reading-passage',
+        language: settings.speechLanguage,
         onBoundary: (charIndex) => {
           const globalOffset = baseOffset + charIndex;
           const idx = findWordIndexAtCharOffset(tokens, globalOffset);
@@ -191,20 +177,11 @@ export default function ReadingAssistantPage() {
           }
         },
         onEnd: () => {
-          setSpeechState('idle');
           setActiveWordIdx(-1);
         },
       });
     },
-    [
-      activeText,
-      sentences,
-      settings.speechLanguage,
-      settings.speechRate,
-      settings.speechVolume,
-      settings.voiceURI,
-      tokens,
-    ]
+    [activeText, sentences, settings.speechLanguage, speech, tokens]
   );
 
   const handleSimplify = async (level: 'easy' | 'medium') => {
@@ -360,24 +337,26 @@ export default function ReadingAssistantPage() {
   const theme = THEME_STYLES[reading.theme];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF4D9D]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
             Reading Assistant · Dyslexia-Friendly Display
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#F7F4F7]">
-            Read Comfortably & Understand Faster
+          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
+            Read Comfortably & Listen Aloud
           </h1>
+          <p className="mt-1 text-sm text-[#777D87]">
+            Paste text or scan a page to simplify wording and listen with synchronized word highlighting.
+          </p>
         </div>
 
-        {/* Input Import Buttons */}
         <div className="flex flex-wrap items-center gap-2">
-          <label className="btn-3d btn-3d-surface !min-h-[44px] cursor-pointer px-4 text-xs">
-            <Upload className="h-4 w-4" aria-hidden="true" />
+          <label className="btn-ac btn-ac-surface btn-ac-sm cursor-pointer px-4 text-xs">
+            <Upload className="h-4 w-4 text-[#168C24]" aria-hidden="true" />
             <span>Upload Text or Image</span>
             <input
               type="file"
@@ -389,7 +368,7 @@ export default function ReadingAssistantPage() {
           <button
             type="button"
             onClick={() => void handleToggleCamera()}
-            className="btn-3d btn-3d-primary !min-h-[44px] px-4 text-xs"
+            className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
           >
             {cameraOpen ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
             <span>{cameraOpen ? 'Close Scanner' : 'Scan Page (OCR)'}</span>
@@ -399,23 +378,23 @@ export default function ReadingAssistantPage() {
 
       {/* Optional Camera Scanner Drawer */}
       {cameraOpen && (
-        <div className="liquid-surface rounded-2xl p-4 text-[#F7F4F7]">
+        <div className="ac-card-dark p-5 text-white">
           <video
             ref={videoRef}
             autoPlay
             playsInline
             muted
-            className="h-[240px] w-full rounded-xl object-cover bg-black"
+            className="h-[240px] w-full rounded-xl object-cover bg-[#1E2025]"
           />
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[#A6A1AA]">
+            <p className="text-xs text-white/75">
               Point at a book, document, menu, or label, then capture to extract text.
             </p>
             <button
               type="button"
               onClick={() => void handleCaptureOcr()}
               disabled={busyAction === 'ocr'}
-              className="btn-3d btn-3d-primary !min-h-[44px] px-4 text-xs disabled:opacity-50"
+              className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
             >
               {busyAction === 'ocr' ? 'Reading Text...' : 'Capture & Read Text'}
             </button>
@@ -424,23 +403,23 @@ export default function ReadingAssistantPage() {
       )}
 
       {errorMsg && (
-        <p role="alert" className="rounded-xl border border-[#FF2D75]/40 bg-[#FF2D75]/12 px-4 py-2.5 text-sm font-medium text-[#F7F4F7]">
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-800">
           {errorMsg}
         </p>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.85fr] gap-5 items-start">
-        {/* Left: Input + AI Simplify/Summarize + Synchronized Dyslexia Reading Canvas */}
-        <section className="space-y-4">
-          <div className="liquid-surface rounded-2xl p-4 space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.85fr] gap-6 items-start">
+        {/* Left: Input + AI Simplify/Summarize + Dyslexia Reading Canvas */}
+        <section className="space-y-5">
+          <div className="ac-card p-5 space-y-3">
             <div className="flex items-center justify-between">
               <label
                 htmlFor="reading-source-input"
-                className="font-display text-sm font-bold text-[#F7F4F7]"
+                className="font-display text-sm font-bold text-[#24262B]"
               >
                 Paste or Type Text to Read
               </label>
-              <span className="font-mono text-xs text-[#A6A1AA]">
+              <span className="font-mono text-xs text-[#777D87]">
                 {sourceText.trim().split(/\s+/).filter(Boolean).length} words
               </span>
             </div>
@@ -454,7 +433,7 @@ export default function ReadingAssistantPage() {
                 setDisplayMode('original');
               }}
               placeholder="Paste an article, notice, homework, or medicine instructions here..."
-              className="w-full rounded-xl border border-[#F7F4F7]/14 bg-[#201D24] p-3 text-sm text-[#F7F4F7] placeholder:text-[#A6A1AA]/70 focus:border-[#FF2D75] focus:outline-none"
+              className="w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5 text-sm text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:ring-2 focus:ring-[#24B32B]/20 focus:outline-none transition-colors"
             />
 
             <div className="flex flex-wrap items-center gap-2">
@@ -462,7 +441,7 @@ export default function ReadingAssistantPage() {
                 type="button"
                 onClick={() => void handleSimplify('easy')}
                 disabled={busyAction !== null || !sourceText.trim()}
-                className="btn-3d btn-3d-primary !min-h-[44px] px-4 text-xs sm:text-sm disabled:opacity-45"
+                className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs sm:text-sm"
               >
                 <Sparkles className="h-4 w-4" />
                 <span>{busyAction === 'simplify' && simplifyLevel === 'easy' ? 'Simplifying...' : 'Simplify (Easy)'}</span>
@@ -472,9 +451,9 @@ export default function ReadingAssistantPage() {
                 type="button"
                 onClick={() => void handleSimplify('medium')}
                 disabled={busyAction !== null || !sourceText.trim()}
-                className="btn-3d btn-3d-secondary !min-h-[44px] px-4 text-xs sm:text-sm disabled:opacity-45"
+                className="btn-ac btn-ac-secondary btn-ac-sm px-4 text-xs sm:text-sm"
               >
-                <FileText className="h-4 w-4" />
+                <FileText className="h-4 w-4 text-[#168C24]" />
                 <span>{busyAction === 'simplify' && simplifyLevel === 'medium' ? 'Simplifying...' : 'Simplify (Medium)'}</span>
               </button>
 
@@ -482,9 +461,9 @@ export default function ReadingAssistantPage() {
                 type="button"
                 onClick={() => void handleSummarize()}
                 disabled={busyAction !== null || !sourceText.trim()}
-                className="btn-3d btn-3d-surface !min-h-[44px] px-4 text-xs sm:text-sm disabled:opacity-45"
+                className="btn-ac btn-ac-surface btn-ac-sm px-4 text-xs sm:text-sm"
               >
-                <ListChecks className="h-4 w-4" />
+                <ListChecks className="h-4 w-4 text-[#168C24]" />
                 <span>{busyAction === 'summarize' ? 'Summarizing...' : 'Summarize (5 Points)'}</span>
               </button>
 
@@ -492,7 +471,7 @@ export default function ReadingAssistantPage() {
                 <button
                   type="button"
                   onClick={() => setDisplayMode('original')}
-                  className="btn-3d btn-3d-surface !min-h-[44px] px-3 text-xs"
+                  className="btn-ac btn-ac-surface btn-ac-sm px-3 text-xs"
                 >
                   Show Original
                 </button>
@@ -500,31 +479,27 @@ export default function ReadingAssistantPage() {
             </div>
           </div>
 
-          {/* Interactive Reading Canvas with Synchronized Word Highlighting & Reading Ruler */}
-          <div className="liquid-surface overflow-hidden rounded-2xl">
-            <div className="border-b border-[#F7F4F7]/10 bg-[#151419] p-4 space-y-3">
+          {/* Interactive Reading Canvas with Dark Charcoal Audio Toolbar + Synchronized Highlighting */}
+          <div className="ac-card overflow-hidden">
+            <div className="bg-[#292B31] p-4 space-y-3 text-white">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {speechState === 'playing' ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {isReadingThisPage && speech.isSpeaking ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        pauseSpeaking();
-                        setSpeechState('paused');
-                      }}
-                      className="btn-3d btn-3d-surface !min-h-[42px] px-4 text-xs"
+                      data-testid="reading-pause-btn"
+                      onClick={() => speech.pause()}
+                      className="btn-ac btn-ac-dark-outline btn-ac-sm px-4 text-xs"
                     >
                       <Pause className="h-4 w-4" />
                       <span>Pause</span>
                     </button>
-                  ) : speechState === 'paused' ? (
+                  ) : isReadingThisPage && speech.isPaused ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        resumeSpeaking();
-                        setSpeechState('playing');
-                      }}
-                      className="btn-3d btn-3d-primary !min-h-[42px] px-4 text-xs"
+                      data-testid="reading-resume-btn"
+                      onClick={() => speech.resume()}
+                      className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
                     >
                       <Play className="h-4 w-4" />
                       <span>Resume</span>
@@ -532,11 +507,12 @@ export default function ReadingAssistantPage() {
                   ) : (
                     <button
                       type="button"
+                      data-testid="reading-play-btn"
                       onClick={() => speakFullOrSentence()}
-                      className="btn-3d btn-3d-primary !min-h-[42px] px-4 text-xs"
+                      className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
                     >
                       <Volume2 className="h-4 w-4" />
-                      <span>Read Aloud</span>
+                      <span>{isReadingThisPage && speech.isLoadingAudio ? 'Loading...' : 'Read Aloud'}</span>
                     </button>
                   )}
 
@@ -544,21 +520,21 @@ export default function ReadingAssistantPage() {
                     type="button"
                     onClick={() => speakFullOrSentence(activeSentenceIdx)}
                     aria-label="Repeat current sentence"
-                    className="btn-3d btn-3d-surface !min-h-[42px] px-3 text-xs"
+                    className="btn-ac btn-ac-dark-outline btn-ac-sm px-3 text-xs"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="h-3.5 w-3.5 text-[#24B32B]" />
                     <span>Repeat</span>
                   </button>
 
                   <button
                     type="button"
+                    data-testid="reading-stop-btn"
                     onClick={() => {
-                      stopSpeaking();
-                      setSpeechState('idle');
+                      speech.stop();
                       setActiveWordIdx(-1);
                     }}
                     aria-label="Stop reading aloud"
-                    className="btn-3d btn-3d-surface !min-h-[42px] px-3 text-xs"
+                    className="btn-ac btn-ac-dark-outline btn-ac-sm px-3 text-xs"
                   >
                     <Square className="h-3.5 w-3.5" />
                     <span>Stop</span>
@@ -572,11 +548,11 @@ export default function ReadingAssistantPage() {
                     disabled={activeSentenceIdx <= 0}
                     onClick={() => speakFullOrSentence(Math.max(0, activeSentenceIdx - 1))}
                     aria-label="Previous sentence"
-                    className="btn-3d btn-3d-surface !min-h-[38px] h-9 w-9 p-0 disabled:opacity-35"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#383B43] text-white hover:bg-[#4A4E59] disabled:opacity-35 cursor-pointer"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </button>
-                  <span className="font-mono text-xs text-[#A6A1AA]">
+                  <span className="font-mono text-xs text-white/80">
                     Sentence {Math.min(activeSentenceIdx + 1, Math.max(sentences.length, 1))} / {Math.max(sentences.length, 1)}
                   </span>
                   <button
@@ -586,23 +562,25 @@ export default function ReadingAssistantPage() {
                       speakFullOrSentence(Math.min(sentences.length - 1, activeSentenceIdx + 1))
                     }
                     aria-label="Next sentence"
-                    className="btn-3d btn-3d-surface !min-h-[38px] h-9 w-9 p-0 disabled:opacity-35"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#383B43] text-white hover:bg-[#4A4E59] disabled:opacity-35 cursor-pointer"
                   >
                     <ChevronRight className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
+              <SpeechStatusBar variant="dark" fallbackText={activeText} compact />
+
               {/* Reading Progress Indicator */}
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#201D24]">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
                 <div
-                  className="h-full bg-[#FF2D75] transition-all duration-150"
+                  className="h-full bg-[#24B32B] transition-all duration-150"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
             </div>
 
-            {/* Dyslexia-Friendly Reading Area (Preserves Warm Cream, Pale Blue, Dark Mode presets) */}
+            {/* Dyslexia-Friendly Reading Area */}
             <div
               onMouseMove={handleRulerMove}
               className={`relative min-h-[260px] p-6 sm:p-8 transition-colors ${theme.bg} ${theme.text} ${
@@ -618,7 +596,7 @@ export default function ReadingAssistantPage() {
               {reading.readingRuler && (
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 h-11 border-y-2 border-[#FF2D75]/55 bg-[#FF2D75]/10 transition-transform duration-75"
+                  className="pointer-events-none absolute inset-x-0 h-11 border-y border-[#24B32B]/50 bg-[#24B32B]/10 transition-transform duration-75"
                   style={{ top: `${rulerY}px` }}
                 />
               )}
@@ -645,7 +623,7 @@ export default function ReadingAssistantPage() {
                         className={`cursor-pointer rounded px-0.5 transition-colors ${
                           isActiveWord
                             ? `${theme.highlight} font-semibold`
-                            : 'hover:underline decoration-[#FF2D75]'
+                            : 'hover:underline decoration-[#24B32B]'
                         } ${dimmed ? 'opacity-35' : 'opacity-100'}`}
                       >
                         {tok.word}
@@ -663,28 +641,40 @@ export default function ReadingAssistantPage() {
 
           {/* Clickable Dictionary Box */}
           {selectedWord && (
-            <div className="liquid-surface rounded-2xl border-[#D946EF]/40 p-4">
+            <div className="ac-card border-[#24B32B]/40 bg-[#E8F6E8] p-5">
               <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-2 font-display text-base font-bold text-[#F7F4F7]">
-                  <BookOpen className="h-4 w-4 text-[#D946EF]" aria-hidden="true" />
+                <p className="flex items-center gap-2 font-display text-base font-bold text-[#24262B]">
+                  <BookOpen className="h-4 w-4 text-[#168C24]" aria-hidden="true" />
                   <span>Dictionary: “{selectedWord}”</span>
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setSelectedWord(null)}
-                  className="text-xs font-semibold text-[#A6A1AA] hover:text-[#F7F4F7]"
-                >
-                  Close
-                </button>
+                <div className="flex items-center gap-3">
+                  {wordDef?.simpleDefinition && (
+                    <button
+                      type="button"
+                      onClick={() => void speech.speak(`${selectedWord}. ${wordDef.simpleDefinition}`, { id: 'dict-word' })}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#168C24] hover:underline cursor-pointer"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      <span>Listen</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedWord(null)}
+                    className="text-xs font-semibold text-[#777D87] hover:text-[#24262B] cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
               {definingWord ? (
-                <p className="mt-2 text-sm text-[#A6A1AA]">Looking up a simple explanation...</p>
+                <p className="mt-2 text-sm text-[#777D87]">Looking up a simple explanation...</p>
               ) : (
                 wordDef && (
-                  <div className="mt-2 space-y-1 text-sm text-[#F7F4F7]">
+                  <div className="mt-2 space-y-1 text-sm text-[#24262B]">
                     <p>{wordDef.simpleDefinition}</p>
                     {wordDef.example && (
-                      <p className="text-xs text-[#A6A1AA] italic">Example: {wordDef.example}</p>
+                      <p className="text-xs text-[#777D87] italic">Example: {wordDef.example}</p>
                     )}
                   </div>
                 )
@@ -694,15 +684,15 @@ export default function ReadingAssistantPage() {
 
           {/* Extracted Difficult Words Glossary */}
           {difficultWords.length > 0 && (
-            <div className="liquid-surface rounded-2xl p-4">
-              <h3 className="font-display text-sm font-bold text-[#F7F4F7] mb-2">
+            <div className="ac-card p-5">
+              <h3 className="font-display text-sm font-bold text-[#24262B] mb-3">
                 Key Word Explanations
               </h3>
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 {difficultWords.map((item, idx) => (
-                  <div key={idx} className="rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] p-3">
-                    <dt className="font-bold text-[#FF4D9D]">{item.word}</dt>
-                    <dd className="mt-0.5 text-[#F7F4F7]/85">{item.meaning}</dd>
+                  <div key={idx} className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3">
+                    <dt className="font-bold text-[#168C24]">{item.word}</dt>
+                    <dd className="mt-0.5 text-[#24262B]">{item.meaning}</dd>
                   </div>
                 ))}
               </dl>
@@ -711,16 +701,14 @@ export default function ReadingAssistantPage() {
         </section>
 
         {/* Right: Dyslexia Typography, Focus Tools & Voice Preferences */}
-        <aside className="liquid-surface rounded-2xl p-5 space-y-5">
-          <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
+        <aside className="ac-card p-6 space-y-5">
+          <h2 className="font-display text-lg font-bold text-[#24262B]">
             Reading Display Controls
           </h2>
 
           {/* Background Presets */}
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#A6A1AA] mb-2">
-              Background Preset
-            </p>
+            <p className="text-xs font-semibold text-[#777D87] mb-2">Background Preset</p>
             <div className="grid grid-cols-3 gap-2">
               {(['warm-cream', 'pale-blue', 'dark-mode'] as ReadingTheme[]).map((key) => {
                 const active = reading.theme === key;
@@ -730,10 +718,10 @@ export default function ReadingAssistantPage() {
                     type="button"
                     onClick={() => updateReading({ theme: key })}
                     aria-pressed={active}
-                    className={`rounded-xl border px-2.5 py-2.5 text-xs font-bold transition-all ${
+                    className={`rounded-xl border px-2.5 py-2.5 text-xs font-semibold transition-all cursor-pointer ${
                       active
-                        ? 'border-[#FF2D75] ring-2 ring-[#FF2D75]/35'
-                        : 'border-[#F7F4F7]/15'
+                        ? 'ring-2 ring-[#24B32B] border-[#24B32B]'
+                        : 'border-[#E2E8EC] opacity-90 hover:opacity-100'
                     } ${THEME_STYLES[key].bg} ${THEME_STYLES[key].text}`}
                   >
                     {THEME_STYLES[key].label}
@@ -745,18 +733,16 @@ export default function ReadingAssistantPage() {
 
           {/* Font Switcher */}
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-[#A6A1AA] mb-2">
-              Dyslexia-Friendly Font
-            </p>
+            <p className="text-xs font-semibold text-[#777D87] mb-2">Dyslexia-Friendly Font</p>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => updateReading({ fontFamily: 'lexend' })}
                 aria-pressed={reading.fontFamily === 'lexend'}
-                className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                className={`rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
                   reading.fontFamily === 'lexend'
-                    ? 'border-[#FF2D75] bg-[#FF2D75] text-[#F7F4F7]'
-                    : 'border-[#F7F4F7]/12 bg-[#201D24] text-[#F7F4F7]'
+                    ? 'bg-[#24B32B] text-white'
+                    : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                 }`}
               >
                 Lexend (Clean)
@@ -765,10 +751,10 @@ export default function ReadingAssistantPage() {
                 type="button"
                 onClick={() => updateReading({ fontFamily: 'dyslexic' })}
                 aria-pressed={reading.fontFamily === 'dyslexic'}
-                className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition-colors ${
+                className={`rounded-xl px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
                   reading.fontFamily === 'dyslexic'
-                    ? 'border-[#FF2D75] bg-[#FF2D75] text-[#F7F4F7]'
-                    : 'border-[#F7F4F7]/12 bg-[#201D24] text-[#F7F4F7]'
+                    ? 'bg-[#24B32B] text-white'
+                    : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                 }`}
               >
                 Wide Dyslexia Mode
@@ -778,9 +764,7 @@ export default function ReadingAssistantPage() {
 
           {/* Focus Aids */}
           <div className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#A6A1AA]">
-              Focus Aids
-            </p>
+            <p className="text-xs font-semibold text-[#777D87]">Focus Aids</p>
             {[
               { key: 'readingRuler' as const, label: 'Reading Ruler (follows cursor)' },
               { key: 'lineFocus' as const, label: 'Line / Sentence Focus' },
@@ -788,25 +772,25 @@ export default function ReadingAssistantPage() {
             ].map((item) => (
               <label
                 key={item.key}
-                className="flex items-center justify-between rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] px-3.5 py-2.5 text-xs font-semibold text-[#F7F4F7] cursor-pointer"
+                className="flex items-center justify-between rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3.5 py-2.5 text-xs font-semibold text-[#24262B] cursor-pointer hover:border-[#24B32B] transition-colors"
               >
                 <span>{item.label}</span>
                 <input
                   type="checkbox"
                   checked={reading[item.key]}
                   onChange={(e) => updateReading({ [item.key]: e.target.checked })}
-                  className="h-4 w-4 accent-[#FF2D75]"
+                  className="h-4 w-4 accent-[#24B32B]"
                 />
               </label>
             ))}
           </div>
 
           {/* Typography Sliders */}
-          <div className="space-y-3 text-[#F7F4F7]">
+          <div className="space-y-3 text-[#24262B]">
             <div>
               <div className="flex justify-between text-xs font-semibold mb-1">
                 <label htmlFor="rd-size">Font Size</label>
-                <span className="font-mono text-[#A6A1AA]">{reading.fontSize}px</span>
+                <span className="font-mono text-[#168C24]">{reading.fontSize}px</span>
               </div>
               <input
                 id="rd-size"
@@ -815,14 +799,14 @@ export default function ReadingAssistantPage() {
                 max={30}
                 value={reading.fontSize}
                 onChange={(e) => updateReading({ fontSize: Number(e.target.value) })}
-                className="w-full accent-[#FF2D75]"
+                className="w-full accent-[#24B32B]"
               />
             </div>
 
             <div>
               <div className="flex justify-between text-xs font-semibold mb-1">
                 <label htmlFor="rd-letter">Letter Spacing</label>
-                <span className="font-mono text-[#A6A1AA]">{reading.letterSpacing.toFixed(2)}em</span>
+                <span className="font-mono text-[#168C24]">{reading.letterSpacing.toFixed(2)}em</span>
               </div>
               <input
                 id="rd-letter"
@@ -832,14 +816,14 @@ export default function ReadingAssistantPage() {
                 step={0.01}
                 value={reading.letterSpacing}
                 onChange={(e) => updateReading({ letterSpacing: Number(e.target.value) })}
-                className="w-full accent-[#FF2D75]"
+                className="w-full accent-[#24B32B]"
               />
             </div>
 
             <div>
               <div className="flex justify-between text-xs font-semibold mb-1">
                 <label htmlFor="rd-word">Word Spacing</label>
-                <span className="font-mono text-[#A6A1AA]">{reading.wordSpacing.toFixed(2)}em</span>
+                <span className="font-mono text-[#168C24]">{reading.wordSpacing.toFixed(2)}em</span>
               </div>
               <input
                 id="rd-word"
@@ -849,14 +833,14 @@ export default function ReadingAssistantPage() {
                 step={0.02}
                 value={reading.wordSpacing}
                 onChange={(e) => updateReading({ wordSpacing: Number(e.target.value) })}
-                className="w-full accent-[#FF2D75]"
+                className="w-full accent-[#24B32B]"
               />
             </div>
 
             <div>
               <div className="flex justify-between text-xs font-semibold mb-1">
                 <label htmlFor="rd-line">Line Height</label>
-                <span className="font-mono text-[#A6A1AA]">{reading.lineHeight.toFixed(2)}</span>
+                <span className="font-mono text-[#168C24]">{reading.lineHeight.toFixed(2)}</span>
               </div>
               <input
                 id="rd-line"
@@ -866,17 +850,17 @@ export default function ReadingAssistantPage() {
                 step={0.05}
                 value={reading.lineHeight}
                 onChange={(e) => updateReading({ lineHeight: Number(e.target.value) })}
-                className="w-full accent-[#FF2D75]"
+                className="w-full accent-[#24B32B]"
               />
             </div>
           </div>
 
           {/* Speech Speed & Voice Selection */}
-          <div className="space-y-3 border-t border-[#F7F4F7]/10 pt-4 text-[#F7F4F7]">
+          <div className="space-y-3 border-t border-[#E2E8EC] pt-4 text-[#24262B]">
             <div>
               <div className="flex justify-between text-xs font-semibold mb-1">
                 <label htmlFor="rd-speed">Read Aloud Speed</label>
-                <span className="font-mono text-[#A6A1AA]">{settings.speechRate.toFixed(1)}x</span>
+                <span className="font-mono text-[#168C24]">{speech.rate.toFixed(1)}x</span>
               </div>
               <input
                 id="rd-speed"
@@ -884,25 +868,25 @@ export default function ReadingAssistantPage() {
                 min={0.6}
                 max={1.6}
                 step={0.1}
-                value={settings.speechRate}
-                onChange={(e) => updateSettings({ speechRate: Number(e.target.value) })}
-                className="w-full accent-[#D946EF]"
+                value={speech.rate}
+                onChange={(e) => speech.setRate(Number(e.target.value))}
+                className="w-full accent-[#24B32B]"
               />
             </div>
 
-            {voices.length > 0 && (
+            {speech.voices.length > 0 && (
               <div>
                 <label htmlFor="rd-voice" className="block text-xs font-semibold mb-1">
                   Reading Voice
                 </label>
                 <select
                   id="rd-voice"
-                  value={settings.voiceURI}
-                  onChange={(e) => updateSettings({ voiceURI: e.target.value })}
-                  className="w-full rounded-xl border border-[#F7F4F7]/15 bg-[#201D24] px-3 py-2 text-xs text-[#F7F4F7]"
+                  value={speech.selectedVoiceURI}
+                  onChange={(e) => speech.setVoice(e.target.value)}
+                  className="w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3 py-2 text-xs text-[#24262B] focus:border-[#24B32B] focus:bg-white focus:outline-none"
                 >
                   <option value="">Automatic Best Match ({settings.speechLanguage})</option>
-                  {voices.map((v) => (
+                  {speech.voices.map((v) => (
                     <option key={v.voiceURI} value={v.voiceURI}>
                       {v.name} ({v.lang})
                     </option>

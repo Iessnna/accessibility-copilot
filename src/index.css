@@ -2,38 +2,35 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Manrope", "Geist", "Inter", system-ui, sans-serif;
-  --font-sans: "Geist", "Inter", system-ui, sans-serif;
-  --font-reading: "Lexend", "Inter", system-ui, sans-serif;
+  --font-display: "Manrope", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Manrope", system-ui, sans-serif;
+  --font-reading: "Lexend", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --color-obsidian: #09090B;
-  --color-charcoal: #151419;
-  --color-graphite: #201D24;
-  --color-graphite-hover: #292530;
-  --color-pink-primary: #FF2D75;
-  --color-pink-neon: #FF4D9D;
-  --color-magenta-soft: #D946EF;
-  --color-ink: #F7F4F7;
-  --color-ink-muted: #A6A1AA;
+  --color-green-primary: #24B32B;
+  --color-green-dark: #168C24;
+  --color-green-light: #E8F6E8;
+  --color-canvas: #F2F8FC;
+  --color-surface: #FFFFFF;
+  --color-charcoal: #292B31;
+  --color-charcoal-secondary: #383B43;
+  --color-ink: #24262B;
+  --color-ink-muted: #777D87;
+  --color-line: #E2E8EC;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #09090B;
-    color: #F7F4F7;
+    background-color: #F2F8FC;
+    color: #24262B;
     font-size: var(--app-font-scale, 16px);
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   body {
-    background-color: #09090B;
-    color: #F7F4F7;
-    background-image:
-      radial-gradient(ellipse 75% 45% at 50% -10%, rgba(255, 45, 117, 0.08), transparent 65%),
-      radial-gradient(ellipse 50% 35% at 90% 10%, rgba(217, 70, 239, 0.05), transparent 60%);
-    background-attachment: fixed;
+    background-color: #F2F8FC;
+    color: #24262B;
   }
 
   h1, h2, h3, .font-display {
@@ -57,177 +54,181 @@
   input:focus-visible,
   textarea:focus-visible,
   select:focus-visible {
-    outline: 3px solid #FF4D9D;
+    outline: 2px solid #24B32B;
     outline-offset: 2px;
   }
 }
 
-/* ---------- Liquid Retina Dimensional Surfaces ---------- */
+/* ---------- Green Accessibility Design System Surfaces ---------- */
+.surface-card,
 .liquid-surface {
-  background: linear-gradient(
-    180deg,
-    rgba(32, 29, 36, 0.92) 0%,
-    rgba(21, 20, 25, 0.96) 100%
-  );
-  border: 1px solid rgba(247, 244, 247, 0.1);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    0 18px 40px -22px rgba(0, 0, 0, 0.85),
-    0 2px 6px rgba(0, 0, 0, 0.45);
+  background: #FFFFFF;
+  border: 1px solid #E2E8EC;
+  box-shadow: 0 8px 24px -14px rgba(36, 38, 43, 0.1);
 }
 
+.surface-subtle,
 .liquid-panel {
-  background: linear-gradient(
-    180deg,
-    rgba(25, 23, 30, 0.94) 0%,
-    rgba(16, 15, 20, 0.98) 100%
-  );
-  border: 1px solid rgba(247, 244, 247, 0.08);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 10px 26px -16px rgba(0, 0, 0, 0.8);
+  background: #F2F8FC;
+  border: 1px solid #E2E8EC;
+  box-shadow: none;
+}
+
+.surface-charcoal {
+  background: #292B31;
+  color: #FFFFFF;
+  border: 1px solid #383B43;
+  box-shadow: 0 14px 32px -18px rgba(24, 26, 31, 0.45);
+}
+
+.panel-charcoal {
+  background: #383B43;
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .liquid-glass {
-  background: rgba(15, 14, 19, 0.78);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
-  border: 1px solid rgba(247, 244, 247, 0.1);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid #E2E8EC;
 }
 
 .surface-elevated {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 18px 38px -20px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 10px 26px -14px rgba(36, 38, 43, 0.14);
 }
 
-/* ---------- Tactile 3D Raised Geometric Buttons ---------- */
-.btn-3d {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  min-height: 48px;
-  border-radius: 0.75rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  transform: translateY(0);
-  transition:
-    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    filter 130ms ease,
-    border-color 130ms ease;
-  user-select: none;
-  cursor: pointer;
+/* ---------- Rounded Rectangular Accessible Button System ---------- */
+:root {
+  --radius-control: 0.75rem;
+  --radius-card: 1rem;
+  --control-height: 44px;
+  --control-height-sm: 38px;
 }
 
-.btn-3d:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
-  transform: none !important;
-}
+@layer components {
+  .btn-ac,
+  .btn-3d {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: var(--control-height);
+    padding-inline: 1.05rem;
+    border-radius: var(--radius-control);
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    line-height: 1.2;
+    transition:
+      transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
+    user-select: none;
+    cursor: pointer;
+  }
 
-/* Primary Bold Pink 3D Extruded Action */
-.btn-3d-primary {
-  background: linear-gradient(180deg, #FF4788 0%, #FF2D75 58%, #E11B61 100%);
-  color: #FFFFFF;
-  border: 1px solid rgba(255, 140, 184, 0.45);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.38),
-    0 4px 0 #9E1144,
-    0 10px 22px -8px rgba(255, 45, 117, 0.52);
-}
+  .btn-ac:disabled,
+  .btn-3d:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none !important;
+  }
 
-.btn-3d-primary:hover:not(:disabled) {
-  transform: translateY(-1.5px);
-  filter: brightness(1.06);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.44),
-    0 5.5px 0 #9E1144,
-    0 14px 28px -8px rgba(255, 45, 117, 0.62);
-}
+  /* Primary Bright Green Action (#24B32B) */
+  .btn-ac-primary,
+  .btn-3d-primary {
+    background: #24B32B;
+    color: #FFFFFF;
+    border: 1px solid #24B32B;
+    box-shadow: 0 6px 16px -8px rgba(36, 179, 43, 0.55);
+  }
 
-.btn-3d-primary:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.25),
-    0 1px 0 #9E1144,
-    0 3px 10px -4px rgba(255, 45, 117, 0.45);
-}
+  .btn-ac-primary:hover:not(:disabled),
+  .btn-3d-primary:hover:not(:disabled) {
+    background: #168C24;
+    border-color: #168C24;
+    box-shadow: 0 8px 18px -8px rgba(22, 140, 36, 0.55);
+  }
 
-/* Secondary Magenta-Accented Dark Graphite 3D Button */
-.btn-3d-secondary {
-  background: linear-gradient(180deg, #32273D 0%, #241C2C 100%);
-  color: #F7F4F7;
-  border: 1px solid rgba(217, 70, 239, 0.42);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    0 4px 0 #140F1A,
-    0 10px 20px -10px rgba(217, 70, 239, 0.32);
-}
+  .btn-ac-primary:active:not(:disabled),
+  .btn-3d-primary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
 
-.btn-3d-secondary:hover:not(:disabled) {
-  transform: translateY(-1.5px);
-  border-color: rgba(255, 77, 157, 0.65);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 5.5px 0 #140F1A,
-    0 14px 24px -10px rgba(217, 70, 239, 0.42);
-}
+  /* Secondary Clean White / Green-Tint Button */
+  .btn-ac-secondary,
+  .btn-3d-secondary {
+    background: #E8F6E8;
+    color: #168C24;
+    border: 1px solid #24B32B;
+    box-shadow: none;
+  }
 
-.btn-3d-secondary:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.35),
-    0 1px 0 #140F1A;
-}
+  .btn-ac-secondary:hover:not(:disabled),
+  .btn-3d-secondary:hover:not(:disabled) {
+    background: #D8F0D8;
+    border-color: #168C24;
+  }
 
-/* Neutral Graphite 3D Raised Button */
-.btn-3d-surface {
-  background: linear-gradient(180deg, #27242D 0%, #1C1A21 100%);
-  color: #F7F4F7;
-  border: 1px solid rgba(247, 244, 247, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.11),
-    0 4px 0 #0D0C10,
-    0 8px 18px -10px rgba(0, 0, 0, 0.85);
-}
+  /* Neutral Crisp White Surface Button */
+  .btn-ac-surface,
+  .btn-3d-surface {
+    background: #FFFFFF;
+    color: #24262B;
+    border: 1px solid #E2E8EC;
+    box-shadow: 0 2px 6px -4px rgba(36, 38, 43, 0.12);
+  }
 
-.btn-3d-surface:hover:not(:disabled) {
-  transform: translateY(-1.5px);
-  border-color: rgba(247, 244, 247, 0.24);
-  background: linear-gradient(180deg, #2E2A35 0%, #211E27 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.15),
-    0 5.5px 0 #0D0C10,
-    0 12px 22px -10px rgba(0, 0, 0, 0.9);
-}
+  .btn-ac-surface:hover:not(:disabled),
+  .btn-3d-surface:hover:not(:disabled) {
+    background: #F2F8FC;
+    border-color: #24B32B;
+    color: #168C24;
+  }
 
-.btn-3d-surface:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 2px rgba(0, 0, 0, 0.4),
-    0 1px 0 #0D0C10;
-}
+  /* Dark Charcoal Surface Button (for controls inside #292B31 panels) */
+  .btn-ac-dark {
+    background: #383B43;
+    color: #FFFFFF;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+  }
 
-/* Compact 3D button helper for secondary toolbar controls */
-.btn-3d-sm {
-  min-height: 40px;
-  border-radius: 0.625rem;
-}
+  .btn-ac-dark:hover:not(:disabled) {
+    background: #454953;
+    border-color: #24B32B;
+  }
 
-.tactile-press {
-  transition:
-    transform 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    box-shadow 130ms cubic-bezier(0.16, 1, 0.3, 1),
-    background-color 140ms ease,
-    border-color 140ms ease;
-}
+  /* Dark Panel Green-Outlined Audio Button (matches reference "Hören" control) */
+  .btn-ac-dark-outline {
+    background: transparent;
+    color: #FFFFFF;
+    border: 1.5px solid #24B32B;
+  }
 
-.tactile-press:active:not(:disabled) {
-  transform: translateY(2px);
+  .btn-ac-dark-outline:hover:not(:disabled) {
+    background: rgba(36, 179, 43, 0.16);
+  }
+
+  .btn-ac-sm,
+  .btn-3d-sm {
+    min-height: var(--control-height-sm);
+    border-radius: var(--radius-control);
+  }
+
+  .tactile-press {
+    transition:
+      transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
+  }
+
+  .tactile-press:active:not(:disabled) {
+    transform: translateY(1px);
+  }
 }
 
 /* Global Dyslexia Font Mode */
@@ -244,23 +245,27 @@ html[data-font-mode="dyslexic"] body {
 }
 
 /* Global Ultra High-Contrast Accessibility Mode */
+html[data-high-contrast="true"],
 html[data-high-contrast="true"] body {
   background-color: #000000 !important;
-  background-image: none !important;
   color: #FFFFFF !important;
 }
 
 html[data-high-contrast="true"] .liquid-surface,
 html[data-high-contrast="true"] .liquid-panel,
-html[data-high-contrast="true"] .surface-card {
-  background: #0A0A0D !important;
+html[data-high-contrast="true"] .surface-card,
+html[data-high-contrast="true"] .surface-subtle,
+html[data-high-contrast="true"] .surface-charcoal {
+  background: #0B0D0F !important;
+  color: #FFFFFF !important;
   border-color: #FFFFFF !important;
   border-width: 2px !important;
   box-shadow: none !important;
 }
 
+html[data-high-contrast="true"] .btn-ac-primary,
 html[data-high-contrast="true"] .btn-3d-primary {
-  background: #FF2D75 !important;
+  background: #24B32B !important;
   color: #FFFFFF !important;
   border: 2px solid #FFFFFF !important;
 }
@@ -273,11 +278,6 @@ html[data-high-contrast="true"] .btn-3d-primary {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .btn-3d:hover,
-  .btn-3d:active,
-  .tactile-press:active {
-    transform: none !important;
-  }
 }
 
 html[data-reduced-motion="true"] *,
@@ -287,10 +287,4 @@ html[data-reduced-motion="true"] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
-}
-
-html[data-reduced-motion="true"] .btn-3d:hover,
-html[data-reduced-motion="true"] .btn-3d:active,
-html[data-reduced-motion="true"] .tactile-press:active {
-  transform: none !important;
 }

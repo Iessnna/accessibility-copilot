@@ -96,53 +96,131 @@ function createMicroBumpTexture(
   return tex;
 }
 
-function createHeadGeometry(): THREE.LatheGeometry {
-  // Anatomically contoured head profile from chin to crown
+export interface AvatarAppearanceConfig {
+  appearance: 'female' | 'male';
+  displayName: string;
+  sweaterColor: number;
+  collarColor: number;
+  cuffColor: number;
+  hairColor: number;
+  lipColor: number;
+  shoulderSpan: number;
+  shoulderAnchorX: number;
+  torsoWidthScale: number;
+  headWidthScale: number;
+  jawWidthScale: number;
+  neckRadiusTop: number;
+  neckRadiusBottom: number;
+  browRadius: number;
+  hasFramingLongHair: boolean;
+  hasLowBun: boolean;
+  hasShortSidePart: boolean;
+  hasEarrings: boolean;
+  collarStyle: 'vneck' | 'crew';
+}
+
+export function getAvatarAppearanceConfig(
+  appearance: 'female' | 'male'
+): AvatarAppearanceConfig {
+  if (appearance === 'male') {
+    return {
+      appearance: 'male',
+      displayName: 'Male Signer',
+      sweaterColor: 0x243854, // Deep slate-navy interpreter sweater
+      collarColor: 0x172438,  // Structured dark navy crewneck collar
+      cuffColor: 0x1b2b42,
+      hairColor: 0x1f1a17,    // Deep espresso short tapered hair
+      lipColor: 0xae7264,     // Natural muted matte lip tone
+      shoulderSpan: 0.36,     // Broader structured shoulders
+      shoulderAnchorX: 0.228,
+      torsoWidthScale: 1.24,
+      headWidthScale: 0.99,
+      jawWidthScale: 1.08,
+      neckRadiusTop: 0.052,
+      neckRadiusBottom: 0.06,
+      browRadius: 0.0046,     // Stronger thicker brows
+      hasFramingLongHair: false,
+      hasLowBun: false,
+      hasShortSidePart: true,
+      hasEarrings: false,
+      collarStyle: 'crew',
+    };
+  }
+
+  return {
+    appearance: 'female',
+    displayName: 'Female Signer',
+    sweaterColor: 0x622b4e, // Distinct warm burgundy-plum interpreter top
+    collarColor: 0xd8b4c7,  // Soft rose-cream V-neck trim visible from front
+    cuffColor: 0x4b1f3b,
+    hairColor: 0x2d1d18,    // Rich warm dark chestnut hair
+    lipColor: 0xc96b75,     // Distinct warm rose lip tone
+    shoulderSpan: 0.28,     // Softer narrower shoulder slope
+    shoulderAnchorX: 0.204,
+    torsoWidthScale: 1.07,
+    headWidthScale: 0.91,
+    jawWidthScale: 0.92,
+    neckRadiusTop: 0.044,
+    neckRadiusBottom: 0.051,
+    browRadius: 0.0033,     // Refined arched brows
+    hasFramingLongHair: true,
+    hasLowBun: true,
+    hasShortSidePart: false,
+    hasEarrings: true,
+    collarStyle: 'vneck',
+  };
+}
+
+function createHeadGeometry(config: AvatarAppearanceConfig): THREE.LatheGeometry {
+  // Anatomically contoured head profile from chin to crown, tailored per gender
+  const jaw = config.jawWidthScale;
   const pts: THREE.Vector2[] = [
-    new THREE.Vector2(0.001, -0.105), // chin bottom
-    new THREE.Vector2(0.036, -0.098),
-    new THREE.Vector2(0.064, -0.072), // jaw
-    new THREE.Vector2(0.082, -0.03),  // cheek
-    new THREE.Vector2(0.088, 0.015),  // zygomatic / ear level
-    new THREE.Vector2(0.087, 0.062),  // temple
-    new THREE.Vector2(0.076, 0.098),  // upper forehead
-    new THREE.Vector2(0.048, 0.122),  // crown shoulder
-    new THREE.Vector2(0.001, 0.13),   // crown apex
+    new THREE.Vector2(0.001, -0.105),          // chin bottom
+    new THREE.Vector2(0.035 * jaw, -0.097),    // chin curve
+    new THREE.Vector2(0.062 * jaw, -0.072),    // jaw angle
+    new THREE.Vector2(0.081, -0.03),           // cheek
+    new THREE.Vector2(0.088, 0.015),           // zygomatic / ear level
+    new THREE.Vector2(0.087, 0.062),           // temple
+    new THREE.Vector2(0.076, 0.098),           // upper forehead
+    new THREE.Vector2(0.048, 0.122),           // crown shoulder
+    new THREE.Vector2(0.001, 0.13),            // crown apex
   ];
   const geo = new THREE.LatheGeometry(pts, 28);
-  geo.scale(0.95, 1.0, 1.06);
+  geo.scale(config.headWidthScale, 1.0, 1.06);
   geo.computeVertexNormals();
   return geo;
 }
 
-function createTorsoGeometry(): THREE.LatheGeometry {
+function createTorsoGeometry(config: AvatarAppearanceConfig): THREE.LatheGeometry {
   // Tailored upper torso silhouette from waist to collar base
+  const waistTaper = config.appearance === 'female' ? 0.9 : 1.02;
   const pts: THREE.Vector2[] = [
     new THREE.Vector2(0.001, -0.34),
-    new THREE.Vector2(0.142, -0.34),
-    new THREE.Vector2(0.148, -0.22),
-    new THREE.Vector2(0.162, -0.08),
-    new THREE.Vector2(0.188, 0.07),
+    new THREE.Vector2(0.14 * waistTaper, -0.34),
+    new THREE.Vector2(0.144 * waistTaper, -0.22),
+    new THREE.Vector2(0.158, -0.08),
+    new THREE.Vector2(0.186, 0.07),
     new THREE.Vector2(0.194, 0.145),
     new THREE.Vector2(0.148, 0.188),
     new THREE.Vector2(0.076, 0.212),
     new THREE.Vector2(0.001, 0.215),
   ];
   const geo = new THREE.LatheGeometry(pts, 30);
-  geo.scale(1.18, 1.0, 0.68);
+  geo.scale(config.torsoWidthScale, 1.0, 0.68);
   geo.computeVertexNormals();
   return geo;
 }
 
 /**
  * Builds a realistic, warm, anatomically articulated upper-body 3D signing interpreter.
- * Uses high-contrast matte charcoal interpreter attire so skin-toned articulated hands
- * and all 10 individual fingers remain unmistakable from every viewing angle.
+ * Uses distinct, unmistakable Male and Female visual characters with high-contrast attire
+ * so skin-toned articulated hands and all 10 individual fingers remain crystal clear.
  */
 export function buildSigningHumanoid(
   maxAnisotropy = 4,
   appearance: 'female' | 'male' = 'female'
 ): HumanoidRig {
+  const config = getAvatarAppearanceConfig(appearance);
   const geometries: THREE.BufferGeometry[] = [];
   const materials: THREE.Material[] = [];
   const textures: THREE.Texture[] = [];
@@ -194,24 +272,24 @@ export function buildSigningHumanoid(
 
   const hairMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x2b221c,
-      roughness: 0.84,
-      metalness: 0.0,
+      color: config.hairColor,
+      roughness: 0.78,
+      metalness: 0.02,
     })
   );
 
   const browMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x2a211c,
-      roughness: 0.78,
+      color: config.hairColor,
+      roughness: 0.76,
       metalness: 0.0,
     })
   );
 
   const sweaterMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: appearance === 'male' ? 0x3b4254 : 0x463c56,
-      roughness: 0.86,
+      color: config.sweaterColor,
+      roughness: 0.84,
       metalness: 0.04,
       bumpMap: knitBump,
       bumpScale: 0.004,
@@ -220,17 +298,26 @@ export function buildSigningHumanoid(
 
   const collarMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x35322e,
-      roughness: 0.86,
-      metalness: 0.0,
+      color: config.collarColor,
+      roughness: 0.72,
+      metalness: 0.04,
     })
   );
 
   const cuffTrimMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0x3b3833,
-      roughness: 0.8,
+      color: config.cuffColor,
+      roughness: 0.78,
       metalness: 0.02,
+    })
+  );
+
+  const earringMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xf4dce6,
+      roughness: 0.18,
+      metalness: 0.35,
+      clearcoat: 0.7,
     })
   );
 
@@ -261,8 +348,8 @@ export function buildSigningHumanoid(
 
   const lipMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: 0xb97767,
-      roughness: 0.54,
+      color: config.lipColor,
+      roughness: 0.48,
       metalness: 0.0,
     })
   );
@@ -283,26 +370,64 @@ export function buildSigningHumanoid(
   root.add(torso);
 
   // Main upper torso
-  const torsoMesh = new THREE.Mesh(trackGeo(createTorsoGeometry()), sweaterMat);
+  const torsoMesh = new THREE.Mesh(trackGeo(createTorsoGeometry(config)), sweaterMat);
   torsoMesh.castShadow = true;
   torsoMesh.receiveShadow = true;
   torso.add(torsoMesh);
 
-  // Subtle ribbed crewneck collar hugging base of neck
-  const collarRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.068, 0.015, 12, 28)),
-    collarMat
-  );
-  collarRing.rotation.x = Math.PI / 2 + 0.12;
-  collarRing.position.set(0, 0.206, 0.004);
-  torso.add(collarRing);
+  // Distinct neckline collar per appearance
+  if (config.collarStyle === 'vneck') {
+    // Sculpted V-neck rose-cream trim + open collarbone wedge for Female interpreter
+    const collarArc = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.068, 0.012, 12, 28)),
+      collarMat
+    );
+    collarArc.rotation.x = Math.PI / 2 + 0.16;
+    collarArc.position.set(0, 0.205, 0.006);
+    torso.add(collarArc);
+
+    const vNeckTrimGeo = trackGeo(new THREE.CapsuleGeometry(0.0085, 0.095, 6, 10));
+    for (const side of [-1, 1]) {
+      const vBar = new THREE.Mesh(vNeckTrimGeo, collarMat);
+      vBar.position.set(side * 0.032, 0.158, 0.095);
+      vBar.rotation.z = side * 0.48;
+      vBar.rotation.x = 0.28;
+      torso.add(vBar);
+    }
+
+    const collarbonePatch = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(0.052, 0.088, 16)),
+      skinMat
+    );
+    collarbonePatch.rotation.x = Math.PI + 0.25;
+    collarbonePatch.scale.set(1.0, 1.0, 0.22);
+    collarbonePatch.position.set(0, 0.175, 0.082);
+    torso.add(collarbonePatch);
+  } else {
+    // Crisp structured crewneck + subtle placket detail for Male interpreter
+    const collarRing = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.072, 0.017, 12, 28)),
+      collarMat
+    );
+    collarRing.rotation.x = Math.PI / 2 + 0.12;
+    collarRing.position.set(0, 0.206, 0.005);
+    torso.add(collarRing);
+
+    const placket = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.034, 0.125, 0.012)),
+      collarMat
+    );
+    placket.position.set(0, 0.135, 0.118);
+    placket.rotation.x = -0.18;
+    torso.add(placket);
+  }
 
   // Smooth tailored shoulder slope blending naturally into upper arms
   const shoulderBar = new THREE.Mesh(
     trackGeo(
       new THREE.CapsuleGeometry(
-        0.062,
-        appearance === 'male' ? 0.34 : 0.3,
+        config.appearance === 'male' ? 0.066 : 0.056,
+        config.shoulderSpan,
         10,
         18
       )
@@ -320,7 +445,7 @@ export function buildSigningHumanoid(
   torso.add(neck);
 
   const neckMesh = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.048, 0.056, 0.12, 20)),
+    trackGeo(new THREE.CylinderGeometry(config.neckRadiusTop, config.neckRadiusBottom, 0.12, 20)),
     skinMat
   );
   neckMesh.position.set(0, 0.055, 0);
@@ -331,23 +456,31 @@ export function buildSigningHumanoid(
   head.position.set(0, 0.174, 0.012);
   neck.add(head);
 
-  const headMesh = new THREE.Mesh(trackGeo(createHeadGeometry()), skinMat);
+  const headMesh = new THREE.Mesh(trackGeo(createHeadGeometry(config)), skinMat);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
   head.add(headMesh);
 
-  // Ears
+  // Ears + optional pearl/rose stud earrings for female appearance
   const earGeo = trackGeo(new THREE.SphereGeometry(0.02, 14, 12));
+  const studGeo = config.hasEarrings ? trackGeo(new THREE.SphereGeometry(0.007, 12, 10)) : null;
   for (const side of [-1, 1]) {
+    const earX = side * (config.headWidthScale * 0.086);
     const ear = new THREE.Mesh(earGeo, skinMat);
-    ear.position.set(side * 0.082, 0.002, -0.006);
+    ear.position.set(earX, 0.002, -0.006);
     ear.scale.set(0.5, 1.32, 0.8);
     head.add(ear);
+
+    if (studGeo) {
+      const stud = new THREE.Mesh(studGeo, earringMat);
+      stud.position.set(earX + side * 0.004, -0.017, 0.002);
+      head.add(stud);
+    }
   }
 
   // Sculpted Nose bridge + tip
   const noseBridge = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.009, 0.024, 6, 10)),
+    trackGeo(new THREE.CapsuleGeometry(config.appearance === 'male' ? 0.01 : 0.0082, 0.024, 6, 10)),
     skinMat
   );
   noseBridge.position.set(0, -0.003, 0.09);
@@ -355,60 +488,135 @@ export function buildSigningHumanoid(
   head.add(noseBridge);
 
   const noseTip = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.012, 12, 10)),
+    trackGeo(new THREE.SphereGeometry(config.appearance === 'male' ? 0.0128 : 0.0108, 12, 10)),
     skinMat
   );
   noseTip.position.set(0, -0.017, 0.095);
   noseTip.scale.set(1.18, 0.82, 0.9);
   head.add(noseTip);
 
-  // Styled sculpted matte hair crown tilted naturally above the forehead hairline
-  // Front hairline sits cleanly at y ≈ +0.075 (well above brows at y = +0.038 and eyes at y = +0.015)
-  const hairCap = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.093, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5)),
-    hairMat
-  );
-  hairCap.position.set(0, 0.048, -0.01);
-  hairCap.rotation.x = -0.36;
-  hairCap.scale.set(0.98, 1.0, 1.08);
-  head.add(hairCap);
-
-  // Full sculpted hair back wrapping around the occiput behind the ears
-  const hairBack = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.086, 22, 16)),
-    hairMat
-  );
-  hairBack.position.set(0, 0.014, -0.028);
-  hairBack.scale.set(0.99, 1.02, 0.92);
-  head.add(hairBack);
-
-  // Soft contoured top volume crest (smoothly follows crown curvature with zero bump edges)
-  const hairCrownVolume = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.064, 20, 14)),
-    hairMat
-  );
-  hairCrownVolume.position.set(0.008, 0.104, 0.004);
-  hairCrownVolume.scale.set(1.22, 0.52, 1.18);
-  head.add(hairCrownVolume);
-
-  // Subtle side temple hair tapering neatly above the ears
-  const templeGeo = trackGeo(new THREE.SphereGeometry(0.028, 12, 10));
-  for (const side of [-1, 1]) {
-    const temple = new THREE.Mesh(templeGeo, hairMat);
-    temple.position.set(side * 0.078, 0.044, -0.006);
-    temple.scale.set(0.48, 1.25, 1.15);
-    head.add(temple);
-  }
-
-  // Female interpreter low sculptural hair bun at nape (clear of face & signing space)
-  if (appearance === 'female') {
-    const lowBun = new THREE.Mesh(
-      trackGeo(new THREE.SphereGeometry(0.046, 18, 14)),
+  // Gender-distinct sculpted hairstyle (clearly visible from front camera!)
+  if (config.hasFramingLongHair) {
+    // FEMALE HAIRSTYLE: Layered shoulder-framing waves, side-swept bangs, full crown & low bun
+    const hairCap = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.095, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.56)),
       hairMat
     );
-    lowBun.position.set(0, -0.028, -0.098);
-    lowBun.scale.set(1.12, 0.96, 0.88);
-    head.add(lowBun);
+    hairCap.position.set(0, 0.047, -0.008);
+    hairCap.rotation.x = -0.32;
+    hairCap.scale.set(0.99, 1.04, 1.08);
+    head.add(hairCap);
+
+    // Full back hair drape extending behind neck down to upper back
+    const hairBackUpper = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.092, 22, 16)),
+      hairMat
+    );
+    hairBackUpper.position.set(0, 0.006, -0.032);
+    hairBackUpper.scale.set(1.06, 1.15, 0.94);
+    head.add(hairBackUpper);
+
+    const hairBackDrape = new THREE.Mesh(
+      trackGeo(new THREE.CapsuleGeometry(0.068, 0.115, 10, 18)),
+      hairMat
+    );
+    hairBackDrape.position.set(0, -0.095, -0.048);
+    hairBackDrape.scale.set(1.38, 1.0, 0.62);
+    head.add(hairBackDrape);
+
+    // Side-swept soft forehead fringe (clear above eyebrows at y = +0.039)
+    const fringeSweep = new THREE.Mesh(
+      trackGeo(new THREE.CapsuleGeometry(0.022, 0.088, 8, 14)),
+      hairMat
+    );
+    fringeSweep.position.set(0.016, 0.088, 0.064);
+    fringeSweep.rotation.z = Math.PI / 2 - 0.24;
+    fringeSweep.rotation.y = -0.14;
+    fringeSweep.scale.set(0.76, 1.0, 0.64);
+    head.add(fringeSweep);
+
+    // Soft voluminous crown
+    const crownVolume = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.068, 20, 14)),
+      hairMat
+    );
+    crownVolume.position.set(0, 0.112, 0.0);
+    crownVolume.scale.set(1.24, 0.56, 1.18);
+    head.add(crownVolume);
+
+    // Front-visible left & right layered hair cascades framing cheeks to collarbone!
+    const sideWaveGeo = trackGeo(new THREE.CapsuleGeometry(0.031, 0.165, 10, 16));
+    const sideCurlGeo = trackGeo(new THREE.SphereGeometry(0.033, 14, 12));
+    for (const side of [-1, 1]) {
+      const wave = new THREE.Mesh(sideWaveGeo, hairMat);
+      wave.position.set(side * 0.093, -0.024, 0.004);
+      wave.rotation.z = side * 0.14;
+      wave.rotation.x = -0.06;
+      wave.scale.set(0.76, 1.0, 0.96);
+      head.add(wave);
+
+      // Lower gentle inward wave resting near jaw/shoulder
+      const lowerCurl = new THREE.Mesh(sideCurlGeo, hairMat);
+      lowerCurl.position.set(side * 0.096, -0.118, 0.01);
+      lowerCurl.scale.set(0.84, 1.12, 0.92);
+      head.add(lowerCurl);
+    }
+
+    if (config.hasLowBun) {
+      const lowBun = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.048, 18, 14)),
+        hairMat
+      );
+      lowBun.position.set(0, -0.032, -0.104);
+      lowBun.scale.set(1.16, 0.96, 0.88);
+      head.add(lowBun);
+    }
+  } else {
+    // MALE HAIRSTYLE: Clean short cropped tapered side-part hair, crisp above ears
+    const hairCap = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.095, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.45)),
+      hairMat
+    );
+    hairCap.position.set(0, 0.052, -0.01);
+    hairCap.rotation.x = -0.38;
+    hairCap.scale.set(1.01, 0.94, 1.08);
+    head.add(hairCap);
+
+    // Tapered short back hair (tight above nape, zero cascades)
+    const hairBack = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.084, 22, 16)),
+      hairMat
+    );
+    hairBack.position.set(0, 0.024, -0.028);
+    hairBack.scale.set(0.99, 0.92, 0.9);
+    head.add(hairBack);
+
+    // Structured short side-parted top crest
+    const topQuiff = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.115, 0.032, 0.115)),
+      hairMat
+    );
+    topQuiff.position.set(0.01, 0.112, 0.014);
+    topQuiff.rotation.z = -0.08;
+    topQuiff.scale.set(1.0, 0.88, 1.0);
+    head.add(topQuiff);
+
+    const quiffRound = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.062, 18, 14)),
+      hairMat
+    );
+    quiffRound.position.set(0.014, 0.108, 0.018);
+    quiffRound.scale.set(1.15, 0.46, 1.12);
+    head.add(quiffRound);
+
+    // Clean short tapered sideburns neatly above ear midline
+    const sideburnGeo = trackGeo(new THREE.CapsuleGeometry(0.012, 0.042, 6, 10));
+    for (const side of [-1, 1]) {
+      const sideburn = new THREE.Mesh(sideburnGeo, hairMat);
+      sideburn.position.set(side * 0.084, 0.036, 0.008);
+      sideburn.scale.set(0.55, 1.0, 0.95);
+      head.add(sideburn);
+    }
   }
 
   // Natural softly-recessed eyes with iris, pupil, specular catchlight, and warm upper eyelids
@@ -450,18 +658,19 @@ export function buildSigningHumanoid(
   }
 
   // Expressive eyebrows (essential for ASL/ISL/BSL grammatical markers!)
-  const browGeo = trackGeo(new THREE.CapsuleGeometry(0.0038, 0.025, 6, 8));
+  const browGeo = trackGeo(new THREE.CapsuleGeometry(config.browRadius, 0.025, 6, 8));
+  const browArch = config.appearance === 'female' ? 0.11 : 0.04;
   const rightBrow = new THREE.Group();
   rightBrow.position.set(-0.031, 0.039, 0.084);
   const rightBrowMesh = new THREE.Mesh(browGeo, browMat);
-  rightBrowMesh.rotation.z = Math.PI / 2 - 0.06;
+  rightBrowMesh.rotation.z = Math.PI / 2 - browArch;
   rightBrow.add(rightBrowMesh);
   head.add(rightBrow);
 
   const leftBrow = new THREE.Group();
   leftBrow.position.set(0.031, 0.039, 0.084);
   const leftBrowMesh = new THREE.Mesh(browGeo, browMat);
-  leftBrowMesh.rotation.z = Math.PI / 2 + 0.06;
+  leftBrowMesh.rotation.z = Math.PI / 2 + browArch;
   leftBrow.add(leftBrowMesh);
   head.add(leftBrow);
 
@@ -554,7 +763,7 @@ export function buildSigningHumanoid(
   // side: -1 = avatar's RIGHT arm (viewer's left), +1 = avatar's LEFT arm (viewer's right)
   const buildArm = (side: -1 | 1): ArmRig => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.215, 0.135, 0.0);
+    shoulder.position.set(side * config.shoulderAnchorX, 0.135, 0.0);
     torso.add(shoulder);
 
     // Upper arm sleeve

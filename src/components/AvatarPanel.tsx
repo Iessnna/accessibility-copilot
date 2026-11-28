@@ -25,7 +25,6 @@ import type {
   SignLanguageCode,
 } from '../types/communication';
 
-// Lazy-load the 3D avatar renderer so initial bundle stays lean and responsive
 const SignAvatarStage = lazy(() => import('./avatar/SignAvatarStage'));
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5] as const;
@@ -53,6 +52,7 @@ interface AvatarPanelProps {
   onSubmitText: (text: string) => Promise<void>;
   onTriggerQuickPhrase: (phrase: QuickVisualPhrase) => void;
   appearance?: 'female' | 'male';
+  onAppearanceChange?: (appearance: 'female' | 'male') => void;
 }
 
 export default function AvatarPanel({
@@ -78,6 +78,7 @@ export default function AvatarPanel({
   onSubmitText,
   onTriggerQuickPhrase,
   appearance = 'female',
+  onAppearanceChange,
 }: AvatarPanelProps) {
   const [inputText, setInputText] = useState('');
   const [isListening, setIsListening] = useState(false);
@@ -87,7 +88,6 @@ export default function AvatarPanel({
 
   const speechSupported = isSpeechRecognitionSupported();
 
-  // Escape exits full-screen avatar view cleanly
   useEffect(() => {
     if (!isFullScreen) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -99,7 +99,6 @@ export default function AvatarPanel({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isFullScreen, onToggleFullScreen]);
 
-  // Clean up speech recognition if component unmounts
   useEffect(() => {
     return () => {
       speechSessionRef.current?.abort();
@@ -166,22 +165,22 @@ export default function AvatarPanel({
       aria-label="Person A to Person B 3D Sign Language Avatar"
       className={
         isFullScreen
-          ? 'fixed inset-0 z-50 flex flex-col bg-[#09090B]'
+          ? 'fixed inset-0 z-50 flex flex-col bg-[#292B31]'
           : 'flex flex-col gap-4'
       }
     >
-      {/* 3D Signing Avatar Stage */}
+      {/* Dark Charcoal 3D Signing Avatar Stage */}
       <div
         className={
           isFullScreen
-            ? 'relative flex-1 w-full overflow-hidden'
-            : 'relative h-[430px] sm:h-[490px] lg:h-[520px] w-full overflow-hidden rounded-2xl border border-[#F7F4F7]/12 bg-[#151419]'
+            ? 'relative flex-1 w-full overflow-hidden bg-[#292B31]'
+            : 'relative h-[430px] sm:h-[490px] lg:h-[520px] w-full overflow-hidden rounded-2xl border border-[#E2E8EC] bg-[#292B31] shadow-sm'
         }
       >
         <Suspense
           fallback={
-            <div className="flex h-full w-full flex-col items-center justify-center bg-[#151419] text-[#A6A1AA]">
-              <div className="h-10 w-10 rounded-full border-2 border-[#FF2D75] border-t-transparent animate-spin" />
+            <div className="flex h-full w-full flex-col items-center justify-center bg-[#292B31] text-white/75">
+              <div className="h-10 w-10 rounded-full border-2 border-[#24B32B] border-t-transparent animate-spin" />
               <p className="mt-3 text-sm font-medium">Loading 3D sign interpreter...</p>
             </div>
           }
@@ -199,41 +198,62 @@ export default function AvatarPanel({
           />
         </Suspense>
 
-        {/* Minimal Top-Left Active Sign Overlay (Solid/RGBA, NO backdrop-blur over WebGL) */}
+        {/* Minimal Top-Left Active Sign Overlay (Solid RGBA, no backdrop-blur over WebGL) */}
         <div className="pointer-events-none absolute top-4 left-4 right-16 flex flex-wrap items-center gap-3">
           {isTranslating ? (
-            <div className="inline-flex items-center gap-2 rounded-xl border border-[#FF2D75]/40 bg-[#09090B]/92 px-3.5 py-2 text-sm font-semibold text-[#F7F4F7]">
-              <span className="h-3.5 w-3.5 rounded-full border-2 border-[#FF2D75] border-t-transparent animate-spin" />
+            <div className="inline-flex items-center gap-2 rounded-xl bg-[#292B31]/92 border border-white/10 px-3.5 py-2 text-sm font-medium text-white">
+              <span className="h-3.5 w-3.5 rounded-full border-2 border-[#24B32B] border-t-transparent animate-spin" />
               <span>Translating to {signLanguage}...</span>
             </div>
           ) : activeGloss ? (
-            <div className="rounded-xl border border-[#F7F4F7]/14 bg-[#09090B]/90 px-4 py-2 text-[#F7F4F7]">
+            <div className="rounded-xl bg-[#292B31]/90 border border-white/10 px-4 py-2 text-white">
               <div className="flex items-baseline gap-2.5">
-                <span className="font-mono text-base font-bold tracking-wide text-[#FF4D9D]">
+                <span className="font-mono text-base font-bold tracking-wide text-[#24B32B]">
                   {activeGloss}
                 </span>
                 {activeSignEntry && (
-                  <span className="text-sm text-[#F7F4F7]/90">
-                    {activeSignEntry.label}
-                  </span>
+                  <span className="text-sm text-white/90">{activeSignEntry.label}</span>
                 )}
               </div>
             </div>
           ) : sequence && sequence.items.length > 0 ? (
-            <div className="rounded-xl border border-[#F7F4F7]/14 bg-[#09090B]/88 px-3.5 py-2 text-sm text-[#F7F4F7]">
+            <div className="rounded-xl bg-[#292B31]/88 border border-white/10 px-3.5 py-2 text-sm text-white">
               <span className="font-medium">{sequence.originalText}</span>
             </div>
           ) : null}
         </div>
 
-        {/* Top-Right Framing & Full-Screen Controls (No backdrop-blur over WebGL) */}
+        {/* Top-Right Gender Switcher, Framing & Full-Screen Controls */}
         <div className="absolute top-4 right-4 flex items-center gap-2">
+          {onAppearanceChange && (
+            <div
+              className="flex items-center gap-1 rounded-xl bg-[#383B43]/95 p-1"
+              role="group"
+              aria-label="3D avatar gender"
+            >
+              {(['female', 'male'] as const).map((gender) => (
+                <button
+                  key={gender}
+                  type="button"
+                  onClick={() => onAppearanceChange(gender)}
+                  aria-pressed={appearance === gender}
+                  className={`h-9 rounded-lg px-2.5 text-xs font-semibold capitalize transition-colors whitespace-nowrap cursor-pointer ${
+                    appearance === gender
+                      ? 'bg-[#24B32B] text-white'
+                      : 'text-white/75 hover:text-white'
+                  }`}
+                >
+                  {gender}
+                </button>
+              ))}
+            </div>
+          )}
           <button
             type="button"
             onClick={cycleCameraPreset}
             aria-label={`Change avatar zoom (current: ${cameraPreset})`}
             title="Toggle hand close-up view"
-            className="btn-3d btn-3d-surface !min-h-[44px] h-11 w-11 p-0"
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#383B43] text-white hover:bg-[#4A4E59] transition-colors cursor-pointer"
           >
             <ZoomIn className="h-5 w-5" />
           </button>
@@ -241,16 +261,15 @@ export default function AvatarPanel({
             type="button"
             onClick={onToggleFullScreen}
             aria-label={isFullScreen ? 'Exit full-screen avatar' : 'Open full-screen avatar'}
-            className="btn-3d btn-3d-primary !min-h-[44px] h-11 w-11 p-0"
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#24B32B] text-white hover:bg-[#168C24] transition-colors cursor-pointer"
           >
             {isFullScreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
           </button>
         </div>
 
-        {/* Bottom Consolidated Playback Dock (Solid dark surface, no backdrop-blur over WebGL) */}
+        {/* Bottom Consolidated Playback Dock */}
         <div className="absolute bottom-3 left-3 right-3 sm:left-4 sm:right-4">
-          <div className="mx-auto max-w-3xl rounded-2xl border border-[#F7F4F7]/14 bg-[#151419]/96 px-3.5 py-3 shadow-lg">
-            {/* Gloss Sequence Timeline Strip */}
+          <div className="mx-auto max-w-3xl rounded-2xl bg-[#292B31]/95 border border-white/10 px-3.5 py-3 shadow-lg">
             {sequence && sequence.items.length > 0 && (
               <div className="mb-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {sequence.items.map((item, idx) => {
@@ -260,10 +279,10 @@ export default function AvatarPanel({
                       key={item.id}
                       type="button"
                       onClick={() => onSeek(item.startTime)}
-                      className={`shrink-0 rounded-lg px-2.5 py-1 font-mono text-xs transition-colors whitespace-nowrap ${
+                      className={`shrink-0 rounded-lg px-2.5 py-1 font-mono text-xs transition-colors whitespace-nowrap cursor-pointer ${
                         isActive
-                          ? 'bg-[#FF2D75] text-[#F7F4F7] font-bold'
-                          : 'bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                          ? 'bg-[#24B32B] text-white font-semibold'
+                          : 'bg-[#383B43] text-white/75 hover:bg-[#4A4E59] hover:text-white'
                       }`}
                     >
                       {item.gloss}
@@ -273,7 +292,6 @@ export default function AvatarPanel({
               </div>
             )}
 
-            {/* Playback Scrub Bar + Controls Row */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 {status === 'playing' ? (
@@ -281,7 +299,7 @@ export default function AvatarPanel({
                     type="button"
                     onClick={onPause}
                     aria-label="Pause signing"
-                    className="btn-3d btn-3d-surface !min-h-[44px] px-4 text-sm whitespace-nowrap"
+                    className="btn-ac btn-ac-dark-outline btn-ac-sm px-4 text-sm whitespace-nowrap"
                   >
                     <Pause className="h-4 w-4" />
                     <span>Pause</span>
@@ -292,7 +310,7 @@ export default function AvatarPanel({
                     onClick={onPlay}
                     disabled={!sequence || sequence.items.length === 0}
                     aria-label={status === 'paused' ? 'Resume signing' : 'Play signing'}
-                    className="btn-3d btn-3d-primary !min-h-[44px] px-4 text-sm disabled:opacity-40 whitespace-nowrap"
+                    className="btn-ac btn-ac-primary btn-ac-sm px-4 text-sm whitespace-nowrap"
                   >
                     <Play className="h-4 w-4" />
                     <span>{status === 'paused' ? 'Resume' : 'Play'}</span>
@@ -304,7 +322,7 @@ export default function AvatarPanel({
                   onClick={onReplay}
                   disabled={!sequence || sequence.items.length === 0}
                   aria-label="Replay sign sequence"
-                  className="btn-3d btn-3d-surface !min-h-[44px] h-11 w-11 p-0 disabled:opacity-40"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <RotateCcw className="h-4 w-4" />
                 </button>
@@ -314,13 +332,12 @@ export default function AvatarPanel({
                   onClick={onStop}
                   disabled={!sequence || (status === 'idle' && playbackTime === 0)}
                   aria-label="Stop signing"
-                  className="btn-3d btn-3d-surface !min-h-[44px] h-11 w-11 p-0 disabled:opacity-40"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <Square className="h-4 w-4" />
                 </button>
               </div>
 
-              {/* Progress scrubber */}
               <div className="flex flex-1 min-w-[120px] items-center gap-2.5">
                 <input
                   type="range"
@@ -331,16 +348,15 @@ export default function AvatarPanel({
                   disabled={!sequence || sequence.totalDuration === 0}
                   onChange={(e) => onSeek(Number(e.target.value))}
                   aria-label="Signing playback progress"
-                  className="h-2 w-full cursor-pointer accent-[#FF2D75] disabled:opacity-40"
+                  className="h-2 w-full cursor-pointer accent-[#24B32B] disabled:opacity-40"
                 />
-                <span className="font-mono text-xs tabular-nums text-[#A6A1AA] whitespace-nowrap">
+                <span className="font-mono text-xs tabular-nums text-white/75 whitespace-nowrap">
                   {playbackTime.toFixed(1)}s / {(sequence?.totalDuration ?? 0).toFixed(1)}s
                 </span>
               </div>
 
-              {/* Speed Selector */}
               <div
-                className="flex items-center gap-1 rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] p-1"
+                className="flex items-center gap-1 rounded-xl bg-[#383B43] p-1"
                 role="group"
                 aria-label="Signing playback speed"
               >
@@ -351,10 +367,10 @@ export default function AvatarPanel({
                     onClick={() => onSpeedChange(opt)}
                     aria-label={`Set speed to ${opt}x`}
                     aria-pressed={speed === opt}
-                    className={`h-9 min-w-[38px] rounded-lg px-2 font-mono text-xs tabular-nums transition-colors whitespace-nowrap ${
+                    className={`h-8 min-w-[36px] rounded-lg px-2 font-mono text-xs tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
                       speed === opt
-                        ? 'bg-[#FF2D75] text-[#F7F4F7] font-bold'
-                        : 'text-[#A6A1AA] hover:text-[#F7F4F7]'
+                        ? 'bg-[#24B32B] text-white font-semibold'
+                        : 'text-white/75 hover:text-white'
                     }`}
                   >
                     {opt}x
@@ -364,7 +380,7 @@ export default function AvatarPanel({
             </div>
 
             {progressRatio > 0 && sequence?.grammarNote && !isFullScreen && (
-              <p className="mt-2 text-xs text-[#A6A1AA] truncate">
+              <p className="mt-2 text-xs text-white/70 truncate">
                 {signLanguage} grammar · {sequence.grammarNote}
               </p>
             )}
@@ -372,16 +388,16 @@ export default function AvatarPanel({
         </div>
       </div>
 
-      {/* Person A Input Composer & Visual Quick Phrases (Hidden during full-screen avatar focus) */}
+      {/* Person A White Input Composer & Visual Quick Phrases */}
       {!isFullScreen && (
-        <div className="liquid-surface flex flex-col gap-3 rounded-2xl p-4">
+        <div className="ac-card flex flex-col gap-4 p-5">
           <form onSubmit={handleFormSubmit} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <button
               type="button"
               onClick={handleToggleMic}
               aria-label={isListening ? 'Stop microphone listening' : 'Speak into microphone'}
-              className={`btn-3d h-14 sm:w-40 shrink-0 px-4 text-sm whitespace-nowrap ${
-                isListening ? 'btn-3d-secondary' : 'btn-3d-primary'
+              className={`btn-ac h-14 sm:w-40 shrink-0 px-4 text-sm whitespace-nowrap ${
+                isListening ? 'btn-ac-dark' : 'btn-ac-primary'
               }`}
             >
               {isListening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
@@ -403,13 +419,13 @@ export default function AvatarPanel({
                     : `Speak or type any sentence to sign in ${signLanguage}...`
                 }
                 maxLength={500}
-                className="h-14 w-full rounded-xl border border-[#F7F4F7]/15 bg-[#201D24] px-4 pr-14 text-base text-[#F7F4F7] placeholder:text-[#A6A1AA]/80 focus:border-[#FF2D75] focus:outline-none"
+                className="h-14 w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 pr-14 text-base text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:ring-2 focus:ring-[#24B32B]/20 focus:outline-none transition-colors"
               />
               <button
                 type="submit"
                 disabled={!inputText.trim() || isTranslating}
                 aria-label="Translate message to 3D sign avatar"
-                className="absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-lg bg-[#FF2D75] text-[#F7F4F7] hover:bg-[#FF4D9D] disabled:opacity-35 transition-colors"
+                className="absolute right-1.5 flex h-11 w-11 items-center justify-center rounded-lg bg-[#24B32B] text-white hover:bg-[#168C24] disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <Send className="h-4 w-4" />
               </button>
@@ -419,21 +435,21 @@ export default function AvatarPanel({
           {(speechError || errorMessage) && (
             <div
               role="alert"
-              className="rounded-xl border border-[#FF2D75]/40 bg-[#FF2D75]/12 px-3.5 py-2.5 text-sm text-[#F7F4F7]"
+              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-800"
             >
               {speechError ?? errorMessage}
             </div>
           )}
 
           {!speechSupported && !speechError && (
-            <p className="text-xs text-[#A6A1AA]">
+            <p className="text-xs text-[#777D87]">
               Voice input is unavailable in this browser; type any sentence or tap a visual phrase below.
             </p>
           )}
 
           {/* One-tap Visual Verified Phrases */}
           <div>
-            <p className="mb-2 text-xs font-semibold text-[#A6A1AA]">
+            <p className="mb-2.5 text-xs font-semibold text-[#777D87]">
               Instant verified signs · Tap to sign immediately
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -442,9 +458,9 @@ export default function AvatarPanel({
                   key={phrase.id}
                   type="button"
                   onClick={() => onTriggerQuickPhrase(phrase)}
-                  className="btn-3d btn-3d-surface !min-h-[52px] !justify-start gap-2.5 px-3 py-2 text-left text-sm"
+                  className="flex min-h-[52px] items-center gap-2.5 rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3 py-2 text-left text-sm font-semibold text-[#24262B] hover:border-[#24B32B] hover:bg-[#E8F6E8] hover:text-[#168C24] transition-colors cursor-pointer"
                 >
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FF2D75]/14 text-[#FF4D9D] border border-[#FF2D75]/25">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#E8F6E8] text-[#168C24]">
                     <QuickPhraseIcon iconKey={phrase.iconKey} className="h-5 w-5" />
                   </span>
                   <span className="truncate">{phrase.label}</span>

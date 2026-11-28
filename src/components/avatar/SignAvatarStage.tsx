@@ -62,16 +62,19 @@ function Fallback2DSigner({
   activeLabel,
   description,
   expression,
+  appearance,
 }: {
   activeGloss: string | null;
   activeLabel: string | null;
   description: string | null;
   expression: string | null;
+  appearance: 'female' | 'male';
 }) {
+  const topColor = appearance === 'male' ? '#243854' : '#168C24';
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center bg-[#151419] p-6 text-center">
-      <div className="mb-3 rounded-lg border border-[#F7F4F7]/12 bg-[#201D24] px-3 py-1 font-mono text-[11px] text-[#A6A1AA]">
-        2D Visual Fallback · WebGL Unavailable
+    <div className="flex h-full w-full flex-col items-center justify-center bg-[#292B31] p-6 text-center">
+      <div className="mb-3 rounded-lg bg-white/10 px-3 py-1 font-mono text-[11px] text-white/75">
+        2D Visual Fallback · {appearance === 'female' ? 'Female' : 'Male'} Signer · WebGL Unavailable
       </div>
       <svg
         viewBox="0 0 220 220"
@@ -79,18 +82,25 @@ function Fallback2DSigner({
         fill="none"
         aria-hidden="true"
       >
-        <circle cx="110" cy="110" r="96" fill="#201D24" stroke="#FF2D75" strokeOpacity="0.28" strokeWidth="2" />
-        <circle cx="110" cy="64" r="28" fill="#D9A17C" stroke="#09090B" strokeWidth="3" />
+        <circle cx="110" cy="110" r="96" fill="#383B43" stroke="#24B32B" strokeOpacity="0.45" strokeWidth="1.5" />
+        {appearance === 'female' ? (
+          <path d="M74 62 C72 95 76 112 84 118 L136 118 C144 112 148 95 146 62 C144 38 128 32 110 32 C92 32 76 38 74 62 Z" fill="#2D1D18" />
+        ) : (
+          <path d="M80 56 C82 36 96 32 110 32 C124 32 138 36 140 56 Z" fill="#1F1A17" />
+        )}
+        <circle cx="110" cy="64" r="27" fill="#D9A17C" stroke="#292B31" strokeWidth="3" />
         <path
-          d="M52 192 C52 138 74 112 110 112 C146 112 168 138 168 192"
-          fill="#2B2732"
-          stroke="#F7F4F7"
+          d={appearance === 'male'
+            ? 'M46 192 C46 136 72 112 110 112 C148 112 174 136 174 192'
+            : 'M56 192 C56 140 76 112 110 112 C144 112 164 140 164 192'}
+          fill={topColor}
+          stroke="#FFFFFF"
           strokeOpacity="0.18"
           strokeWidth="2"
         />
-        <circle cx="99" cy="60" r="3" fill="#09090B" />
-        <circle cx="121" cy="60" r="3" fill="#09090B" />
-        <path d="M98 73 Q110 82 122 73" stroke="#09090B" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="99" cy="60" r="3" fill="#292B31" />
+        <circle cx="121" cy="60" r="3" fill="#292B31" />
+        <path d="M98 73 Q110 82 122 73" stroke="#292B31" strokeWidth="3" strokeLinecap="round" />
         <path
           d="M62 152 Q78 118 96 126"
           stroke="#D9A17C"
@@ -104,16 +114,16 @@ function Fallback2DSigner({
           strokeLinecap="round"
         />
       </svg>
-      <p className="mt-3 font-display text-xl font-bold text-[#F7F4F7]">
+      <p className="mt-3 font-display text-xl font-bold text-white">
         {activeLabel ?? activeGloss ?? 'Ready to sign'}
       </p>
       {activeGloss && (
-        <p className="mt-1 font-mono text-xs font-semibold uppercase tracking-wider text-[#FF4D9D]">
+        <p className="mt-1 font-mono text-xs font-medium tracking-wider text-[#24B32B]">
           Gloss: {activeGloss} {expression ? `· Expression: ${expression.replace('_', ' ')}` : ''}
         </p>
       )}
       {description && (
-        <p className="mt-2 max-w-sm text-sm leading-relaxed text-[#A6A1AA]">{description}</p>
+        <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/75">{description}</p>
       )}
     </div>
   );
@@ -132,6 +142,7 @@ export default function SignAvatarStage({
 }: SignAvatarStageProps) {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [avatarLoadError, setAvatarLoadError] = useState<string | null>(null);
 
   // Store mutable playback state in refs so WebGLRenderer mounts ONCE and never resets
   const stateRef = useRef({
@@ -139,6 +150,7 @@ export default function SignAvatarStage({
     status,
     playbackTime,
     speed,
+    appearance,
     onTimeUpdate,
     onPlaybackComplete,
   });
@@ -148,12 +160,19 @@ export default function SignAvatarStage({
     status,
     playbackTime,
     speed,
+    appearance,
     onTimeUpdate,
     onPlaybackComplete,
   };
 
   const requestRenderRef = useRef<(() => void) | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const humanoidRef = useRef<HumanoidRig | null>(null);
+  const currentAppearanceRef = useRef<'female' | 'male' | null>(null);
+  const maxAnisotropyRef = useRef<number>(4);
+  const isSoftwareGlRef = useRef<boolean>(false);
   const lookTargetRef = useRef(new THREE.Vector3(0, 0.94, 0));
 
   // Sync camera framing smoothly via GSAP when cameraPreset or full-screen changes
@@ -203,6 +222,44 @@ export default function SignAvatarStage({
     requestRenderRef.current?.();
   }, [sequence, status, playbackTime, speed]);
 
+  // Swap ONLY the humanoid mesh rig inside the persistent Three.js scene when appearance changes
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const renderer = rendererRef.current;
+    const camera = cameraRef.current;
+    if (!scene || !renderer || !camera) return;
+    if (currentAppearanceRef.current === appearance && humanoidRef.current) return;
+
+    try {
+      const nextRig = buildSigningHumanoid(maxAnisotropyRef.current, appearance);
+      const prevRig = humanoidRef.current;
+      if (prevRig) {
+        scene.remove(prevRig.root);
+        prevRig.dispose();
+      }
+      humanoidRef.current = nextRig;
+      currentAppearanceRef.current = appearance;
+      scene.add(nextRig.root);
+
+      const pose = sampleSequenceAtTime(
+        stateRef.current.sequence,
+        stateRef.current.playbackTime
+      );
+      applyPoseToHumanoid(nextRig, pose, performance.now() / 1000);
+      if (!isSoftwareGlRef.current) {
+        renderer.compile(scene, camera);
+      }
+      renderer.render(scene, camera);
+      setAvatarLoadError(null);
+      requestRenderRef.current?.();
+    } catch (err) {
+      console.error(`Failed to build ${appearance} 3D avatar rig:`, err);
+      setAvatarLoadError(
+        `Could not load the ${appearance} 3D signing avatar. Please retry switching appearance.`
+      );
+    }
+  }, [appearance]);
+
   // Mount Three.js scene ONCE
   useEffect(() => {
     const mount = canvasMountRef.current;
@@ -242,8 +299,8 @@ export default function SignAvatarStage({
     mount.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x151419);
-    scene.fog = new THREE.Fog(0x151419, 3.0, 6.5);
+    scene.background = new THREE.Color(0x292b31);
+    scene.fog = new THREE.Fog(0x292b31, 3.0, 6.5);
 
     // Procedural studio environment map on hardware GPUs (skip expensive PMREM pass on software WebGL)
     let envTarget: THREE.WebGLRenderTarget | null = null;
@@ -283,17 +340,17 @@ export default function SignAvatarStage({
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const hemiLight = new THREE.HemisphereLight(0xf3eef8, 0x2b2633, 1.15);
+    const hemiLight = new THREE.HemisphereLight(0xf1f3fa, 0x262b38, 1.15);
     scene.add(hemiLight);
 
-    const rimLight = new THREE.DirectionalLight(0xff7cb0, 0.85);
+    const rimLight = new THREE.DirectionalLight(0xb8e6bc, 0.72);
     rimLight.position.set(-1.5, 1.6, -1.2);
     scene.add(rimLight);
 
-    // Subtle dark graphite studio backdrop arc & grounded contact disc
+    // Subtle charcoal studio backdrop arc & grounded contact disc
     const backdropGeo = new THREE.CylinderGeometry(2.4, 2.4, 3.2, 32, 1, true, Math.PI * 0.65, Math.PI * 0.7);
     const backdropMat = new THREE.MeshStandardMaterial({
-      color: 0x201d24,
+      color: 0x343842,
       roughness: 0.92,
       metalness: 0.04,
       side: THREE.BackSide,
@@ -304,9 +361,9 @@ export default function SignAvatarStage({
 
     const shadowDiscGeo = new THREE.CircleGeometry(0.45, 32);
     const shadowDiscMat = new THREE.MeshBasicMaterial({
-      color: 0x09090b,
+      color: 0x0d0f14,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.32,
       depthWrite: false,
     });
     const shadowDisc = new THREE.Mesh(shadowDiscGeo, shadowDiscMat);
@@ -314,12 +371,28 @@ export default function SignAvatarStage({
     shadowDisc.position.set(0, 0.56, 0);
     scene.add(shadowDisc);
 
-    // Build sculpted articulated 3D signing humanoid
-    const humanoid: HumanoidRig = buildSigningHumanoid(
-      renderer.capabilities.getMaxAnisotropy(),
-      appearance
-    );
-    scene.add(humanoid.root);
+    // Build initial sculpted articulated 3D signing humanoid for the selected appearance
+    sceneRef.current = scene;
+    rendererRef.current = renderer;
+    maxAnisotropyRef.current = renderer.capabilities.getMaxAnisotropy();
+    isSoftwareGlRef.current = isSoftwareGl;
+
+    const initialAppearance = stateRef.current.appearance;
+    try {
+      const initialHumanoid: HumanoidRig = buildSigningHumanoid(
+        maxAnisotropyRef.current,
+        initialAppearance
+      );
+      humanoidRef.current = initialHumanoid;
+      currentAppearanceRef.current = initialAppearance;
+      scene.add(initialHumanoid.root);
+      setAvatarLoadError(null);
+    } catch (err) {
+      console.error(`Failed to build ${initialAppearance} 3D avatar rig:`, err);
+      setAvatarLoadError(
+        `Could not load the ${initialAppearance} 3D signing avatar.`
+      );
+    }
 
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
@@ -388,6 +461,8 @@ export default function SignAvatarStage({
 
     function renderFrame(nowMs: number) {
       if (disposed) return;
+      const activeHumanoid = humanoidRef.current;
+      if (!activeHumanoid) return;
       const st = stateRef.current;
       const rawDt = Math.min((nowMs - lastTimestamp) / 1000, 0.1);
       lastTimestamp = nowMs;
@@ -397,14 +472,14 @@ export default function SignAvatarStage({
         if (localTime >= st.sequence.totalDuration) {
           localTime = st.sequence.totalDuration;
           const endPose = sampleSequenceAtTime(st.sequence, localTime);
-          applyPoseToHumanoid(humanoid, endPose, nowMs / 1000);
+          applyPoseToHumanoid(activeHumanoid, endPose, nowMs / 1000);
           renderer.render(scene, camera);
           st.onTimeUpdate(localTime, null, -1);
           st.onPlaybackComplete();
           return;
         }
         const pose = sampleSequenceAtTime(st.sequence, localTime);
-        applyPoseToHumanoid(humanoid, pose, nowMs / 1000);
+        applyPoseToHumanoid(activeHumanoid, pose, nowMs / 1000);
         renderer.render(scene, camera);
 
         // Throttle React UI state updates to <= 12Hz so React never causes frame jitter
@@ -415,7 +490,7 @@ export default function SignAvatarStage({
       } else {
         localTime = st.playbackTime;
         const pose = sampleSequenceAtTime(st.sequence, localTime);
-        applyPoseToHumanoid(humanoid, pose, nowMs / 1000);
+        applyPoseToHumanoid(activeHumanoid, pose, nowMs / 1000);
         renderer.render(scene, camera);
       }
     }
@@ -458,12 +533,16 @@ export default function SignAvatarStage({
       disposed = true;
       requestRenderRef.current = null;
       cameraRef.current = null;
+      sceneRef.current = null;
+      rendererRef.current = null;
+      currentAppearanceRef.current = null;
       window.cancelAnimationFrame(frameId);
       window.clearTimeout(frameId);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
-      humanoid.dispose();
+      humanoidRef.current?.dispose();
+      humanoidRef.current = null;
       backdropGeo.dispose();
       backdropMat.dispose();
       shadowDiscGeo.dispose();
@@ -474,7 +553,7 @@ export default function SignAvatarStage({
         mount.removeChild(renderer.domElement);
       }
     };
-  }, [appearance]);
+  }, []);
 
   // Derive active sign info for fallback display if WebGL is unavailable
   const fallbackPose = webglUnavailable
@@ -487,22 +566,32 @@ export default function SignAvatarStage({
 
   return (
     <div
-      className="relative h-full w-full overflow-hidden bg-[#151419]"
+      className="relative h-full w-full overflow-hidden bg-[#292B31]"
       data-testid="sign-avatar-stage"
       data-playback-status={status}
+      data-avatar-gender={appearance}
     >
-      {webglUnavailable ? (
+      {avatarLoadError ? (
+        <div
+          role="alert"
+          className="flex h-full w-full flex-col items-center justify-center bg-[#292B31] p-6 text-center"
+        >
+          <p className="font-display text-lg font-bold text-white">Avatar Load Error</p>
+          <p className="mt-2 max-w-md text-sm text-white/75">{avatarLoadError}</p>
+        </div>
+      ) : webglUnavailable ? (
         <Fallback2DSigner
           activeGloss={fallbackPose?.activeGloss ?? null}
           activeLabel={fallbackPose?.activeLabel ?? null}
           description={fallbackEntry?.description ?? null}
           expression={fallbackEntry?.expression ?? null}
+          appearance={appearance}
         />
       ) : (
         <div
           ref={canvasMountRef}
           className="h-full w-full"
-          aria-label="3D sign language interpreter avatar"
+          aria-label={`3D ${appearance} sign language interpreter avatar`}
         />
       )}
     </div>

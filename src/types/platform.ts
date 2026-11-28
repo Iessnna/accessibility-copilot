@@ -129,6 +129,11 @@ export interface CuratedSignPhrase {
   category: 'greeting' | 'response' | 'need' | 'question' | 'urgent';
 }
 
+export interface ChatSource {
+  title: string;
+  uri: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -136,6 +141,9 @@ export interface ChatMessage {
   imagePreview?: string;
   timestamp: string;
   language?: SpokenLanguage;
+  searchUsed?: boolean;
+  sources?: ChatSource[];
+  searchNotice?: string;
 }
 
 export interface ChatConversation {

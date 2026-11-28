@@ -385,6 +385,86 @@ export function startSpeechRecognition(callbacks: {
   };
 }
 
+export type SpeechStatus = 'IDLE' | 'SPEAKING' | 'PAUSED' | 'COMPLETED' | 'ERROR';
+export type SpeechEngineMode = 'auto' | 'browser' | 'gemini';
+
+/**
+ * Pure strategy helper deciding whether browser Web Speech API has a genuinely
+ * suitable voice for the target text/language or whether Gemini neural TTS
+ * should handle natural Hindi/Hinglish/English playback directly.
+ */
+export function decideSpeechEngineStrategy<T extends VoiceLike>(params: {
+  voices: T[];
+  preferredLang: SpokenLanguage | string;
+  text: string;
+  preferredVoiceURI?: string;
+  browserSupported: boolean;
+  engineMode?: SpeechEngineMode;
+}): {
+  primaryEngine: 'browser' | 'gemini';
+  pickedVoice: T | null;
+  targetLocale: string;
+  isHindiContent: boolean;
+  voiceNotice: string | null;
+} {
+  const { voices, preferredLang, text, preferredVoiceURI, browserSupported, engineMode = 'auto' } = params;
+  const picked = selectBestVoice(voices, preferredLang, text, preferredVoiceURI);
+
+  if (engineMode === 'gemini' || !browserSupported) {
+    return {
+      primaryEngine: 'gemini',
+      pickedVoice: null,
+      targetLocale: picked.targetLocale,
+      isHindiContent: picked.isHindiContent,
+      voiceNotice: !browserSupported
+        ? 'Browser speech synthesis is unavailable here. Using natural cloud voice playback.'
+        : null,
+    };
+  }
+
+  if (engineMode === 'browser') {
+    return {
+      primaryEngine: 'browser',
+      pickedVoice: picked.voice,
+      targetLocale: picked.targetLocale,
+      isHindiContent: picked.isHindiContent,
+      voiceNotice: picked.warningMessage,
+    };
+  }
+
+  // Auto mode: never silently speak Hindi/Devanagari with a non-Hindi voice or empty voice list
+  if (voices.length === 0) {
+    return {
+      primaryEngine: 'gemini',
+      pickedVoice: null,
+      targetLocale: picked.targetLocale,
+      isHindiContent: picked.isHindiContent,
+      voiceNotice: picked.isHindiContent
+        ? 'No Hindi (hi-IN) browser voice found on this device. Using natural Gemini Hindi voice.'
+        : 'Device browser voices unavailable. Using natural Gemini voice.',
+    };
+  }
+
+  if (picked.isHindiContent && !picked.hasNativeMatch) {
+    return {
+      primaryEngine: 'gemini',
+      pickedVoice: picked.voice,
+      targetLocale: 'hi-IN',
+      isHindiContent: true,
+      voiceNotice:
+        'No native Hindi (hi-IN) voice is installed in this browser. Playing natural Hindi audio via Gemini voice (you can also install a Hindi voice pack in OS settings).',
+    };
+  }
+
+  return {
+    primaryEngine: 'browser',
+    pickedVoice: picked.voice,
+    targetLocale: picked.targetLocale,
+    isHindiContent: picked.isHindiContent,
+    voiceNotice: picked.warningMessage,
+  };
+}
+
 export interface SpeakOptions {
   rate?: number;
   volume?: number;
@@ -392,8 +472,27 @@ export interface SpeakOptions {
   voiceURI?: string;
   onStart?: () => void;
   onEnd?: () => void;
+  onError?: (reason: string) => void;
+  onPause?: () => void;
+  onResume?: () => void;
   onBoundary?: (charIndex: number, charLength: number) => void;
   onVoiceNotice?: (notice: string | null) => void;
+}
+
+// Module-level strong reference prevents Chromium/Chrome from garbage-collecting active utterances
+let activeUtteranceRef: SpeechSynthesisUtterance | null = null;
+let chromeKeepAliveTimer: number | null = null;
+let pendingDispatchTimer: number | null = null;
+
+function clearBrowserSpeechTimers(): void {
+  if (chromeKeepAliveTimer !== null) {
+    window.clearInterval(chromeKeepAliveTimer);
+    chromeKeepAliveTimer = null;
+  }
+  if (pendingDispatchTimer !== null) {
+    window.clearTimeout(pendingDispatchTimer);
+    pendingDispatchTimer = null;
+  }
 }
 
 export function speakAloud(text: string, options?: SpeakOptions): boolean {
@@ -401,7 +500,17 @@ export function speakAloud(text: string, options?: SpeakOptions): boolean {
     return false;
   }
   try {
-    window.speechSynthesis.cancel();
+    const synth = window.speechSynthesis;
+    clearBrowserSpeechTimers();
+
+    const wasActive = synth.speaking || synth.pending || synth.paused;
+    if (wasActive) {
+      synth.cancel();
+    }
+    if (synth.paused) {
+      synth.resume();
+    }
+
     const cleanText = text.trim();
     const utterance = new SpeechSynthesisUtterance(cleanText);
     utterance.rate = Math.max(0.5, Math.min(2.0, options?.rate ?? 1.0));
@@ -422,16 +531,70 @@ export function speakAloud(text: string, options?: SpeakOptions): boolean {
     }
     options?.onVoiceNotice?.(picked.warningMessage);
 
-    utterance.onstart = () => options?.onStart?.();
-    utterance.onend = () => options?.onEnd?.();
-    utterance.onerror = () => options?.onEnd?.();
+    activeUtteranceRef = utterance;
+
+    utterance.onstart = () => {
+      if (activeUtteranceRef !== utterance) return;
+      // Guard against Chromium's 15-second silent pause bug on long utterances
+      chromeKeepAliveTimer = window.setInterval(() => {
+        if (synth.speaking && !synth.paused) {
+          synth.resume();
+        } else {
+          clearBrowserSpeechTimers();
+        }
+      }, 10000);
+      options?.onStart?.();
+    };
+
+    utterance.onpause = () => {
+      if (activeUtteranceRef !== utterance) return;
+      options?.onPause?.();
+    };
+
+    utterance.onresume = () => {
+      if (activeUtteranceRef !== utterance) return;
+      options?.onResume?.();
+    };
+
+    utterance.onend = () => {
+      if (activeUtteranceRef !== utterance) return;
+      clearBrowserSpeechTimers();
+      activeUtteranceRef = null;
+      options?.onEnd?.();
+    };
+
+    utterance.onerror = (event) => {
+      if (activeUtteranceRef !== utterance) return;
+      clearBrowserSpeechTimers();
+      activeUtteranceRef = null;
+      const errCode = (event as SpeechSynthesisErrorEvent).error || 'synthesis-failed';
+      if (errCode === 'canceled' || errCode === 'interrupted') {
+        return;
+      }
+      options?.onError?.(errCode);
+    };
+
     utterance.onboundary = (event) => {
+      if (activeUtteranceRef !== utterance) return;
       if (typeof event.charIndex === 'number') {
         options?.onBoundary?.(event.charIndex, event.charLength ?? 0);
       }
     };
 
-    window.speechSynthesis.speak(utterance);
+    // Call speak() synchronously inside the user gesture when idle; if cancelling
+    // an active utterance, a tiny 15ms yield avoids Chrome dropping the queued speech.
+    if (wasActive) {
+      pendingDispatchTimer = window.setTimeout(() => {
+        pendingDispatchTimer = null;
+        if (activeUtteranceRef === utterance) {
+          synth.resume();
+          synth.speak(utterance);
+        }
+      }, 15);
+    } else {
+      synth.speak(utterance);
+    }
+
     return true;
   } catch {
     return false;
@@ -459,8 +622,11 @@ export function resumeSpeaking(): void {
 export function stopSpeaking(): void {
   if (!isSpeechSynthesisSupported()) return;
   try {
+    clearBrowserSpeechTimers();
+    activeUtteranceRef = null;
     window.speechSynthesis.cancel();
   } catch {
     // Ignore
   }
 }
+

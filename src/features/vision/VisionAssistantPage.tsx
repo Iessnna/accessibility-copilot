@@ -22,13 +22,18 @@ import {
   Volume2,
   Zap,
 } from 'lucide-react';
+import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
+import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { askAboutScene, describeScene, extractTextOcr } from '../../services/api';
 import {
   captureSampledFrame,
   computeMotionDelta,
+  detectPlaceholderVideoFeed,
+  getNextCameraDeviceId,
   requestCameraStream,
   stopCameraStream,
+  type CameraDeviceInfo,
   type CameraFacingMode,
 } from '../../services/cameraService';
 import {
@@ -48,11 +53,7 @@ import {
 import {
   isSpeechRecognitionSupported,
   mapSpokenLanguageToBcp47,
-  pauseSpeaking,
-  resumeSpeaking,
-  speakAloud,
   startSpeechRecognition,
-  stopSpeaking,
   type SpeechSessionHandle,
 } from '../../services/speechService';
 import type {
@@ -76,12 +77,17 @@ const VISION_MODES: Array<{
 ];
 
 export default function VisionAssistantPage() {
-  const { settings, updateSettings } = useSettings();
+  const { settings } = useSettings();
+  const speech = useSpeechSynthesis();
 
   const [visionMode, setVisionMode] = useState<VisionMode>('quick');
   const [cameraActive, setCameraActive] = useState(false);
   const [facingMode, setFacingMode] = useState<CameraFacingMode>('environment');
   const [canSwitchCamera, setCanSwitchCamera] = useState(false);
+  const [cameraDevices, setCameraDevices] = useState<CameraDeviceInfo[]>([]);
+  const [activeDeviceId, setActiveDeviceId] = useState('');
+  const [activeCameraLabel, setActiveCameraLabel] = useState('');
+  const [isVirtualCamera, setIsVirtualCamera] = useState(false);
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [uploadedPreview, setUploadedPreview] = useState<string | null>(null);
@@ -91,7 +97,7 @@ export default function VisionAssistantPage() {
   const [cvLatencyMs, setCvLatencyMs] = useState<number | null>(null);
   const [cvBackend, setCvBackend] = useState<string>('');
   const [detectedObjects, setDetectedObjects] = useState<SpatialObjectSummary[]>([]);
-  const [showDebugBoxes, setShowDebugBoxes] = useState(false); // Hidden by default for blind users
+  const [showDebugBoxes, setShowDebugBoxes] = useState(false);
   const [isLowLight, setIsLowLight] = useState(false);
 
   // Response & Voice State
@@ -100,7 +106,6 @@ export default function VisionAssistantPage() {
   const [latestAlerts, setLatestAlerts] = useState<string[]>([]);
   const [latestUncertain, setLatestUncertain] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [history, setHistory] = useState<VisionLogEntry[]>([]);
 
   // Voice Command & Visual Q&A State
@@ -113,9 +118,6 @@ export default function VisionAssistantPage() {
   const [autoStatus, setAutoStatus] = useState<'stopped' | 'running' | 'paused'>('stopped');
   const [dedupSkipCount, setDedupSkipCount] = useState(0);
 
-  // Speech Playback State
-  const [speechState, setSpeechState] = useState<'idle' | 'speaking' | 'paused'>('idle');
-
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const uploadedImgRef = useRef<HTMLImageElement | null>(null);
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -126,6 +128,7 @@ export default function VisionAssistantPage() {
   const lastSceneSigRef = useRef<string>('');
   const lastLumaRef = useRef<Uint8Array | null>(null);
   const lastCloudCallAtRef = useRef<number>(0);
+  const autoFallbackTriedRef = useRef(false);
 
   busyRef.current = busyMode !== null;
 
@@ -133,31 +136,27 @@ export default function VisionAssistantPage() {
     return () => {
       stopCameraStream(streamRef.current);
       speechSessionRef.current?.abort();
-      stopSpeaking();
     };
   }, []);
 
   useEffect(() => {
     if (cameraActive && videoRef.current && streamRef.current) {
+      videoRef.current.muted = true;
+      videoRef.current.playsInline = true;
       videoRef.current.srcObject = streamRef.current;
       videoRef.current.play().catch(() => {});
     }
-  }, [cameraActive, isFullScreen]);
+  }, [cameraActive, isFullScreen, activeDeviceId]);
 
   const speakResponse = useCallback(
-    (text: string) => {
+    (text: string, id = 'vision-latest') => {
       if (!text.trim()) return;
-      speakAloud(text, {
-        lang: settings.speechLanguage,
-        rate: settings.speechRate,
-        volume: settings.speechVolume,
-        voiceURI: settings.voiceURI,
-        onStart: () => setSpeechState('speaking'),
-        onEnd: () => setSpeechState('idle'),
-        onVoiceNotice: (notice) => setVoiceNotice(notice),
+      void speech.speak(text, {
+        id,
+        language: settings.speechLanguage,
       });
     },
-    [settings.speechLanguage, settings.speechRate, settings.speechVolume, settings.voiceURI]
+    [settings.speechLanguage, speech]
   );
 
   // Draw optional visual debug bounding boxes ONLY when debug toggle is enabled
@@ -178,10 +177,10 @@ export default function VisionAssistantPage() {
         const [x, y, w, h] = obj.bbox;
         const stroke =
           obj.safetyTier === 'hazard'
-            ? '#FF2D75'
+            ? '#DC2626'
             : obj.safetyTier === 'obstacle'
-              ? '#D946EF'
-              : '#FF4D9D';
+              ? '#D97706'
+              : '#24B32B';
 
         ctx.strokeStyle = stroke;
         ctx.lineWidth = 3;
@@ -190,9 +189,9 @@ export default function VisionAssistantPage() {
         const caption = `${obj.label} · ${obj.horizontal} · ${obj.proximity} (${Math.round(obj.confidence * 100)}%)`;
         ctx.font = '600 13px Inter, sans-serif';
         const tw = ctx.measureText(caption).width + 12;
-        ctx.fillStyle = 'rgba(9, 9, 11, 0.86)';
+        ctx.fillStyle = 'rgba(41, 43, 49, 0.92)';
         ctx.fillRect(x, Math.max(0, y - 24), tw, 22);
-        ctx.fillStyle = '#F7F4F7';
+        ctx.fillStyle = '#FFFFFF';
         ctx.fillText(caption, x + 6, Math.max(15, y - 8));
       }
     },
@@ -252,37 +251,85 @@ export default function VisionAssistantPage() {
   }, [cameraActive, ensureCvReady, renderDebugOverlay]);
 
   const startCamera = useCallback(
-    async (mode: CameraFacingMode) => {
+    async (mode: CameraFacingMode, preferredDeviceId?: string) => {
       setCameraError(null);
-      // Avoid redundant re-initialization if stream is already live in the same facingMode
-      if (streamRef.current && cameraActive && mode === facingMode) {
+      if (
+        streamRef.current &&
+        cameraActive &&
+        !preferredDeviceId &&
+        mode === facingMode &&
+        streamRef.current.getVideoTracks().some((t) => t.readyState === 'live')
+      ) {
         return;
       }
       stopCameraStream(streamRef.current);
       try {
-        const res = await requestCameraStream(mode);
+        const res = await requestCameraStream(mode, preferredDeviceId);
         streamRef.current = res.stream;
         setFacingMode(res.facingMode);
+        setCameraDevices(res.devices);
+        setActiveDeviceId(res.activeDeviceId);
+        setActiveCameraLabel(res.activeLabel);
+        setIsVirtualCamera(res.isVirtualCamera);
         setCanSwitchCamera(res.canSwitchCamera);
         setUploadedPreview(null);
         setCameraActive(true);
-        // Warm up on-device COCO-SSD model asynchronously in background
+        if (videoRef.current) {
+          videoRef.current.muted = true;
+          videoRef.current.playsInline = true;
+          videoRef.current.srcObject = res.stream;
+          videoRef.current.play().catch(() => {});
+        }
         void ensureCvReady();
       } catch (err) {
         setCameraActive(false);
-        setCameraError(
-          err instanceof Error ? err.message : 'Unable to start the camera.'
-        );
+        setCameraError(err instanceof Error ? err.message : 'Unable to start the camera.');
       }
     },
     [cameraActive, ensureCvReady, facingMode]
   );
 
+  const handleSwitchCamera = useCallback(() => {
+    const nextId = getNextCameraDeviceId(cameraDevices, activeDeviceId);
+    if (nextId) {
+      void startCamera(facingMode, nextId);
+      return;
+    }
+    void startCamera(facingMode === 'environment' ? 'user' : 'environment');
+  }, [activeDeviceId, cameraDevices, facingMode, startCamera]);
+
+  useEffect(() => {
+    if (!cameraActive) {
+      autoFallbackTriedRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const video = videoRef.current;
+      if (!video || !detectPlaceholderVideoFeed(video)) return;
+      setIsVirtualCamera(true);
+      if (!autoFallbackTriedRef.current && cameraDevices.length > 1) {
+        const nextReal =
+          cameraDevices.find((d) => d.deviceId !== activeDeviceId && !d.isVirtual) ??
+          cameraDevices.find((d) => d.deviceId !== activeDeviceId);
+        if (nextReal) {
+          autoFallbackTriedRef.current = true;
+          void startCamera(facingMode, nextReal.deviceId);
+        }
+      }
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [activeDeviceId, cameraActive, cameraDevices, facingMode, startCamera]);
+
   const stopCamera = useCallback(() => {
     setAutoStatus('stopped');
     stopCameraStream(streamRef.current);
     streamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
     setCameraActive(false);
+    setActiveCameraLabel('');
+    setIsVirtualCamera(false);
     setIsFullScreen(false);
     setDetectedObjects([]);
   }, []);
@@ -316,10 +363,6 @@ export default function VisionAssistantPage() {
     [settings.aiLanguage]
   );
 
-  /**
-   * Executes the full hybrid pipeline:
-   * Camera -> Local COCO-SSD Object Detection -> Spatial Geometry -> Gemini Contextual Fusion -> Natural Hindi/English TTS
-   */
   const executeVisionMode = useCallback(
     async (mode: VisionMode) => {
       const captured = captureFrameWithLuma();
@@ -340,11 +383,10 @@ export default function VisionAssistantPage() {
           setLatestAlerts([]);
           setLatestUncertain(null);
           appendLog({ kind: 'ocr', result: output });
-          if (settings.autoSpeak) speakResponse(output);
+          if (settings.autoSpeak) speakResponse(output, 'vision-ocr');
           return;
         }
 
-        // Step 1: Run on-device COCO-SSD + spatial relative position & proximity analysis
         const { objects, lowLight } = await runLocalCvScan();
         const cvPromptContext = formatDetectionsForPrompt(objects);
         lastSceneSigRef.current = buildSceneSignature(objects);
@@ -352,7 +394,6 @@ export default function VisionAssistantPage() {
         lastCloudCallAtRef.current = Date.now();
 
         try {
-          // Step 2: Fuse local CV geometry with Gemini multimodal scene reasoning
           const res = await describeScene(captured.dataUrl, settings.aiLanguage, {
             mode,
             cvContext: cvPromptContext,
@@ -372,9 +413,8 @@ export default function VisionAssistantPage() {
             safetyAlerts: res.safetyAlerts,
             detectedCount: objects.length,
           });
-          if (settings.autoSpeak) speakResponse(res.description);
+          if (settings.autoSpeak) speakResponse(res.description, `vision-${mode}`);
         } catch (cloudErr) {
-          // Honest fallback: if cloud Gemini fails, deliver local COCO-SSD spatial summary + explicit cloud error notice
           if (objects.length > 0) {
             const localSummary = buildSpokenCvSummary(objects, settings.aiLanguage, {
               safetyOnly: mode === 'safety',
@@ -390,7 +430,7 @@ export default function VisionAssistantPage() {
               safetyAlerts: localSummary.alerts,
               detectedCount: objects.length,
             });
-            if (settings.autoSpeak) speakResponse(localSummary.text);
+            if (settings.autoSpeak) speakResponse(localSummary.text, 'vision-local-cv');
           } else {
             throw cloudErr;
           }
@@ -419,7 +459,6 @@ export default function VisionAssistantPage() {
         return;
       }
 
-      // Parse natural Hindi / Hinglish / English Vision Voice Commands first!
       const cmd = parseVisionVoiceCommand(q);
       if (cmd.type === 'stop_camera') {
         stopCamera();
@@ -428,17 +467,16 @@ export default function VisionAssistantPage() {
             ? 'Camera turned off.'
             : 'Camera band kar diya gaya hai.';
         setLatestText(ack);
-        if (settings.autoSpeak) speakResponse(ack);
+        if (settings.autoSpeak) speakResponse(ack, 'vision-cmd');
         return;
       }
       if (cmd.type === 'stop_speaking') {
-        stopSpeaking();
-        setSpeechState('idle');
+        speech.stop();
         setAutoStatus((s) => (s === 'running' ? 'paused' : s));
         return;
       }
       if (cmd.type === 'repeat') {
-        if (latestText) speakResponse(latestText);
+        if (latestText) speakResponse(latestText, 'vision-repeat');
         return;
       }
       if (cmd.type === 'quick_describe') {
@@ -479,25 +517,23 @@ export default function VisionAssistantPage() {
               )}`
             : '';
 
-        const res = await askAboutScene(
-          captured.dataUrl,
-          `${q}${sideHint}`,
-          settings.aiLanguage
-        );
+        const res = await askAboutScene(captured.dataUrl, `${q}${sideHint}`, settings.aiLanguage);
         setLatestText(res.answer);
         setLatestAlerts([]);
         setLatestUncertain(
-          res.grounded ? null : 'Part of this question could not be fully confirmed from this camera angle.'
+          res.grounded
+            ? null
+            : 'Part of this question could not be fully confirmed from this camera angle.'
         );
         appendLog({ kind: 'ask', question: q, result: res.answer, detectedCount: objects.length });
-        if (settings.autoSpeak) speakResponse(res.answer);
+        if (settings.autoSpeak) speakResponse(res.answer, 'vision-ask');
       } catch (err) {
         if (cmd.type === 'side_query' && detectedObjects.length > 0) {
           const localSide = buildSpokenCvSummary(detectedObjects, settings.aiLanguage, {
             filterSide: cmd.side,
           });
           setLatestText(localSide.text);
-          if (settings.autoSpeak) speakResponse(localSide.text);
+          if (settings.autoSpeak) speakResponse(localSide.text, 'vision-side');
         } else {
           setApiError(err instanceof Error ? err.message : 'Could not answer your visual question.');
         }
@@ -515,6 +551,7 @@ export default function VisionAssistantPage() {
       settings.aiLanguage,
       settings.autoSpeak,
       speakResponse,
+      speech,
       stopCamera,
     ]
   );
@@ -532,7 +569,6 @@ export default function VisionAssistantPage() {
       const { objects } = await runLocalCvScan();
       const nextSig = buildSceneSignature(objects);
 
-      // Deduplicate unchanged scenes so we never speak repetitive descriptions or waste API calls
       if (!hasSceneChangedSignificantly(lastSceneSigRef.current, nextSig, motion)) {
         setDedupSkipCount((c) => c + 1);
         return;
@@ -541,8 +577,6 @@ export default function VisionAssistantPage() {
       lastSceneSigRef.current = nextSig;
       lastLumaRef.current = captured.luma;
 
-      // Throttle cloud Gemini contextual calls (at most once every 15s during continuous mode);
-      // use fast zero-cost local COCO-SSD narration in between!
       const elapsedSinceCloud = Date.now() - lastCloudCallAtRef.current;
       if (elapsedSinceCloud >= Math.max(autoIntervalSec * 1000, 14_000)) {
         await executeVisionMode(visionMode === 'ocr' ? 'quick' : visionMode);
@@ -558,7 +592,7 @@ export default function VisionAssistantPage() {
           safetyAlerts: localUpdate.alerts,
           detectedCount: objects.length,
         });
-        if (settings.autoSpeak) speakResponse(localUpdate.text);
+        if (settings.autoSpeak) speakResponse(localUpdate.text, 'vision-continuous');
       }
     };
 
@@ -589,8 +623,7 @@ export default function VisionAssistantPage() {
       return;
     }
     setApiError(null);
-    stopSpeaking();
-    setSpeechState('idle');
+    speech.stop();
 
     const session = startSpeechRecognition({
       lang: mapSpokenLanguageToBcp47(settings.speechLanguage),
@@ -634,20 +667,24 @@ export default function VisionAssistantPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header + Honest Safety Disclosure */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-xs font-semibold text-[#FF4D9D]">
-            Vision Assistant · On-Device COCO-SSD + Gemini · {settings.aiLanguage.toUpperCase()}
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
+            Vision Assistant · {settings.aiLanguage}
           </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-[#F7F4F7]">
-            Intelligent AI Camera & Spatial Companion
+          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
+            AI Camera & Spoken Spatial Companion
           </h1>
+          <p className="mt-1 text-sm text-[#777D87]">
+            Turn on the camera or upload a photo to hear clear surroundings, obstacles, and text read aloud.
+          </p>
         </div>
-        <p className="flex items-center gap-2 rounded-xl border border-[#D946EF]/35 bg-[#151419] px-3.5 py-2.5 text-xs font-medium text-[#A6A1AA]">
-          <ShieldAlert className="h-4 w-4 shrink-0 text-[#FF4D9D]" aria-hidden="true" />
-          <span>Assistive aid only — never replaces canes, guide dogs, or traffic awareness. Distances are approximate.</span>
+
+        <p className="flex items-center gap-2 rounded-xl border border-[#E2E8EC] bg-white px-3.5 py-2.5 text-xs font-medium text-[#777D87] shadow-xs">
+          <ShieldAlert className="h-4 w-4 shrink-0 text-[#24B32B]" aria-hidden="true" />
+          <span>Assistive aid only — never replaces canes, guide dogs, or traffic awareness.</span>
         </p>
       </div>
 
@@ -655,7 +692,7 @@ export default function VisionAssistantPage() {
       <div
         role="group"
         aria-label="Vision Assistant Modes"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-2.5"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
       >
         {VISION_MODES.map((m) => {
           const Icon = m.icon;
@@ -666,17 +703,23 @@ export default function VisionAssistantPage() {
               type="button"
               onClick={() => setVisionMode(m.id)}
               aria-pressed={active}
-              className={`btn-3d px-4 py-3 text-left flex-col items-start justify-center gap-0.5 ${
-                active ? 'btn-3d-primary' : 'btn-3d-surface'
+              className={`rounded-2xl border p-4 text-left transition-all cursor-pointer ${
+                active
+                  ? 'border-[#24B32B] bg-[#E8F6E8] shadow-xs'
+                  : 'border-[#E2E8EC] bg-white hover:border-[#24B32B]/50 hover:bg-[#F7FBF7]'
               }`}
             >
-              <span className="flex items-center gap-2 text-xs sm:text-sm font-bold">
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#24262B]">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    active ? 'bg-[#24B32B] text-white' : 'bg-[#F2F8FC] text-[#168C24]'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
                 <span>{m.label}</span>
               </span>
-              <span className={`text-[11px] font-normal ${active ? 'text-white/85' : 'text-[#A6A1AA]'}`}>
-                {m.desc}
-              </span>
+              <span className="mt-1.5 block text-xs text-[#777D87]">{m.desc}</span>
             </button>
           );
         })}
@@ -684,19 +727,19 @@ export default function VisionAssistantPage() {
 
       <canvas ref={captureCanvasRef} className="hidden" aria-hidden="true" />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.35fr_0.95fr] gap-5 items-start">
-        {/* Left: Camera Viewport + Hybrid CV + Action Controls */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.32fr_0.95fr] gap-6 items-start">
+        {/* Left: Dark Charcoal Camera Stage + White Controls */}
         <section
           aria-label="Vision camera viewport"
           className={
             isFullScreen
-              ? 'fixed inset-0 z-50 flex flex-col bg-[#09090B] p-4'
-              : 'liquid-surface overflow-hidden rounded-2xl'
+              ? 'fixed inset-0 z-50 flex flex-col bg-[#292B31] p-4'
+              : 'ac-card overflow-hidden'
           }
         >
           <div
-            className={`relative w-full overflow-hidden bg-[#09090B] ${
-              isFullScreen ? 'flex-1 rounded-2xl' : 'h-[360px] sm:h-[430px]'
+            className={`relative w-full overflow-hidden bg-[#292B31] ${
+              isFullScreen ? 'flex-1 rounded-2xl' : 'h-[350px] sm:h-[420px]'
             }`}
           >
             {cameraActive ? (
@@ -712,25 +755,25 @@ export default function VisionAssistantPage() {
                 ref={uploadedImgRef}
                 src={uploadedPreview}
                 alt="Uploaded scene for vision analysis"
-                className="h-full w-full object-contain bg-[#09090B]"
+                className="h-full w-full object-contain bg-[#292B31]"
                 onLoad={() => void runLocalCvScan()}
               />
             ) : (
-              <div className="flex h-full flex-col items-center justify-center p-6 text-center text-[#F7F4F7]">
+              <div className="flex h-full flex-col items-center justify-center p-6 text-center text-white">
                 <button
                   type="button"
                   onClick={() => void startCamera(facingMode)}
-                  className="btn-3d btn-3d-primary h-24 w-24 rounded-2xl"
+                  className="btn-ac btn-ac-primary h-20 w-20 rounded-2xl"
                   aria-label="Turn on Vision Assistant camera"
                 >
-                  <Camera className="h-11 w-11" aria-hidden="true" />
+                  <Camera className="h-9 w-9" aria-hidden="true" />
                 </button>
                 <p className="mt-4 font-display text-xl font-bold">Activate AI Camera</p>
-                <p className="mt-1 max-w-sm text-sm text-[#A6A1AA]">
-                  Combines on-device COCO-SSD object detection with Gemini scene understanding and natural Hindi/English speech.
+                <p className="mt-1 max-w-sm text-sm text-white/75">
+                  Detects objects locally and describes your surroundings aloud in clear Hindi, Hinglish, or English.
                 </p>
-                <label className="btn-3d btn-3d-surface btn-3d-sm mt-5 cursor-pointer px-4 text-xs">
-                  <Upload className="h-4 w-4 text-[#FF4D9D]" aria-hidden="true" />
+                <label className="btn-ac btn-ac-dark-outline btn-ac-sm mt-5 cursor-pointer px-4 text-xs">
+                  <Upload className="h-4 w-4 text-[#24B32B]" aria-hidden="true" />
                   <span>Upload Scene or Document Photo</span>
                   <input
                     type="file"
@@ -742,7 +785,7 @@ export default function VisionAssistantPage() {
               </div>
             )}
 
-            {/* Optional Visual Debug Bounding Box Overlay (OFF by default for blind users) */}
+            {/* Optional Visual Debug Bounding Box Overlay */}
             <canvas
               ref={debugOverlayRef}
               className={`pointer-events-none absolute inset-0 h-full w-full object-contain ${
@@ -753,11 +796,11 @@ export default function VisionAssistantPage() {
 
             {/* Top Status & Camera Controls */}
             <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
-              <div className="rounded-lg border border-[#F7F4F7]/15 bg-[#09090B]/85 px-3 py-1.5 text-xs font-semibold text-[#F7F4F7] backdrop-blur-md">
+              <div className="max-w-[70%] truncate rounded-lg bg-[#292B31]/90 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm">
                 {busyMode
                   ? `Running ${busyMode === 'ask' ? 'Visual Q&A' : VISION_MODES.find((m) => m.id === busyMode)?.label}...`
                   : cameraActive
-                    ? `Live Camera (${facingMode === 'environment' ? 'Rear' : 'Front'})${isLowLight ? ' · Low Light' : ''}`
+                    ? `${activeCameraLabel || (facingMode === 'environment' ? 'Rear Camera' : 'Front Camera')}${isLowLight ? ' · Low Light' : ''}`
                     : uploadedPreview
                       ? `Photo Ready${isLowLight ? ' · Low Light' : ''}`
                       : 'Camera Off'}
@@ -767,11 +810,10 @@ export default function VisionAssistantPage() {
                 {cameraActive && canSwitchCamera && (
                   <button
                     type="button"
-                    onClick={() =>
-                      void startCamera(facingMode === 'environment' ? 'user' : 'environment')
-                    }
-                    aria-label="Switch front and rear camera"
-                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#F7F4F7]/15 bg-[#151419]/90 text-[#F7F4F7]"
+                    onClick={handleSwitchCamera}
+                    aria-label="Switch camera device"
+                    title="Switch to another camera"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#383B43]/90 text-white hover:bg-[#4A4E59] transition-colors cursor-pointer"
                   >
                     <RefreshCw className="h-4 w-4" />
                   </button>
@@ -781,7 +823,7 @@ export default function VisionAssistantPage() {
                     type="button"
                     onClick={stopCamera}
                     aria-label="Turn off camera"
-                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#F7F4F7]/15 bg-[#151419]/90 text-[#F7F4F7]"
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#383B43]/90 text-white hover:bg-[#4A4E59] transition-colors cursor-pointer"
                   >
                     <CameraOff className="h-4 w-4" />
                   </button>
@@ -790,7 +832,7 @@ export default function VisionAssistantPage() {
                   type="button"
                   onClick={() => setIsFullScreen((v) => !v)}
                   aria-label={isFullScreen ? 'Exit full-screen camera' : 'Open full-screen camera'}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#F7F4F7]/15 bg-[#151419]/90 text-[#F7F4F7]"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#383B43]/90 text-white hover:bg-[#4A4E59] transition-colors cursor-pointer"
                 >
                   {isFullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
                 </button>
@@ -799,29 +841,75 @@ export default function VisionAssistantPage() {
           </div>
 
           {/* Primary Action Bar + Voice Commands + Continuous Mode */}
-          <div className={`p-4 space-y-3.5 ${isFullScreen ? 'liquid-panel rounded-2xl mt-3' : ''}`}>
+          <div className={`p-5 space-y-4 ${isFullScreen ? 'rounded-2xl bg-white mt-3' : 'bg-white'}`}>
+            {cameraActive && cameraDevices.length > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3.5 py-2.5">
+                <label
+                  htmlFor="vision-camera-select"
+                  className="text-xs font-semibold text-[#24262B]"
+                >
+                  Camera Source ({cameraDevices.length}):
+                </label>
+                <div className="flex flex-1 min-w-[200px] items-center gap-2">
+                  <select
+                    id="vision-camera-select"
+                    value={activeDeviceId}
+                    onChange={(e) => void startCamera(facingMode, e.target.value)}
+                    className="h-9 flex-1 rounded-lg border border-[#E2E8EC] bg-white px-3 text-xs text-[#24262B] focus:outline-none focus:ring-2 focus:ring-[#24B32B]/40"
+                  >
+                    {cameraDevices.map((dev) => (
+                      <option key={dev.deviceId} value={dev.deviceId}>
+                        {dev.label}
+                        {dev.isVirtual ? ' (Virtual)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={handleSwitchCamera}
+                    className="btn-ac btn-ac-surface btn-ac-sm px-3 text-xs"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5 text-[#168C24]" />
+                    <span>Switch</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {cameraActive && isVirtualCamera && (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+                <span>
+                  <strong>Virtual camera active ({activeCameraLabel}):</strong> Switch to your built-in webcam above or connect your phone camera.
+                </span>
+              </div>
+            )}
+
             {cameraError && (
-              <p role="alert" className="rounded-xl border border-[#FF2D75]/45 bg-[#FF2D75]/15 px-3.5 py-2.5 text-sm font-medium text-[#F7F4F7]">
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-800">
                 {cameraError}
               </p>
             )}
             {apiError && (
-              <p role="alert" className="rounded-xl border border-[#FF2D75]/45 bg-[#FF2D75]/15 px-3.5 py-2.5 text-sm font-medium text-[#F7F4F7]">
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-medium text-red-800">
                 {apiError}
               </p>
             )}
 
-            {/* Primary Tactile 3D CTA Row */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {/* Primary CTA Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => void executeVisionMode(visionMode)}
                 disabled={busyMode !== null}
-                className="btn-3d btn-3d-primary min-h-[56px] px-5 text-sm sm:text-base"
+                className="btn-ac btn-ac-primary min-h-[54px] px-5 text-sm sm:text-base"
               >
                 <Eye className="h-5 w-5" aria-hidden="true" />
                 <span>
-                  Run {VISION_MODES.find((m) => m.id === visionMode)?.label}
+                  {busyMode ? 'Analyzing...' : `Run ${VISION_MODES.find((m) => m.id === visionMode)?.label}`}
                 </span>
               </button>
 
@@ -829,14 +917,14 @@ export default function VisionAssistantPage() {
                 type="button"
                 onClick={() => void executeVisionMode('ocr')}
                 disabled={busyMode !== null}
-                className="btn-3d btn-3d-secondary min-h-[56px] px-5 text-sm sm:text-base"
+                className="btn-ac btn-ac-secondary min-h-[54px] px-5 text-sm sm:text-base"
               >
-                <FileText className="h-5 w-5 text-[#FF4D9D]" aria-hidden="true" />
+                <FileText className="h-5 w-5 text-[#168C24]" aria-hidden="true" />
                 <span>Read Text (AI OCR)</span>
               </button>
             </div>
 
-            {/* Hindi & English Voice Commands + Free-Form Visual Question */}
+            {/* Voice Commands + Visual Question */}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -848,15 +936,15 @@ export default function VisionAssistantPage() {
                 type="button"
                 onClick={handleToggleVoiceCommand}
                 disabled={!isSpeechRecognitionSupported() || busyMode !== null}
-                className={`btn-3d px-4 text-sm shrink-0 ${
-                  isListeningCommand ? 'btn-3d-primary' : 'btn-3d-secondary'
+                className={`btn-ac px-4 text-sm shrink-0 ${
+                  isListeningCommand ? 'btn-ac-primary' : 'btn-ac-secondary'
                 }`}
               >
-                {isListeningCommand ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#FF4D9D]" />}
+                {isListeningCommand ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#168C24]" />}
                 <span>{isListeningCommand ? 'Listening...' : 'Voice Command'}</span>
               </button>
 
-              <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#F7F4F7]/15 bg-[#09090B] px-3">
+              <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3 focus-within:border-[#24B32B] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#24B32B]/20 transition-colors">
                 <label htmlFor="vision-question-input" className="sr-only">
                   Speak or type a Hindi or English Vision command or question
                 </label>
@@ -865,14 +953,14 @@ export default function VisionAssistantPage() {
                   type="text"
                   value={questionText}
                   onChange={(e) => setQuestionText(e.target.value)}
-                  placeholder="Try: “Mere saamne kya hai?”, “Left side mein kya hai?”, “Is board par kya likha hai?”"
-                  className="h-12 w-full bg-transparent text-sm text-[#F7F4F7] placeholder:text-[#A6A1AA] focus:outline-none"
+                  placeholder="Ask: “Mere saamne kya hai?”, “Left side mein kya hai?”, “Read this label”"
+                  className="h-12 w-full bg-transparent text-sm text-[#24262B] placeholder:text-[#777D87] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={!questionText.trim() || busyMode !== null}
                   aria-label="Send visual command or question"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FF2D75] text-white disabled:opacity-35"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#24B32B] text-white hover:bg-[#168C24] disabled:opacity-40 transition-colors cursor-pointer"
                 >
                   <Send className="h-4 w-4" />
                 </button>
@@ -880,7 +968,7 @@ export default function VisionAssistantPage() {
             </form>
 
             {/* Quick Voice Command Chips */}
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {[
                 'Mere saamne kya hai?',
                 'Left side mein kya hai?',
@@ -895,7 +983,7 @@ export default function VisionAssistantPage() {
                     setQuestionText(cmd);
                     void handleAskQuestion(cmd);
                   }}
-                  className="rounded-lg border border-[#F7F4F7]/10 bg-[#201D24] px-2.5 py-1.5 text-xs font-medium text-[#A6A1AA] hover:border-[#FF4D9D]/50 hover:text-[#F7F4F7]"
+                  className="rounded-lg border border-[#E2E8EC] bg-[#F2F8FC] px-3 py-1.5 text-xs font-medium text-[#24262B] hover:border-[#24B32B] hover:bg-[#E8F6E8] hover:text-[#168C24] transition-colors cursor-pointer"
                 >
                   {cmd}
                 </button>
@@ -904,9 +992,9 @@ export default function VisionAssistantPage() {
 
             {/* Smart Continuous Assistance + Local CV Debug Option */}
             {!isFullScreen && (
-              <div className="rounded-xl border border-[#F7F4F7]/10 bg-[#09090B]/70 p-3.5 space-y-3">
+              <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <label className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#F7F4F7] cursor-pointer">
+                  <label className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-[#24262B] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={autoConsent}
@@ -914,9 +1002,9 @@ export default function VisionAssistantPage() {
                         setAutoConsent(e.target.checked);
                         if (!e.target.checked) setAutoStatus('stopped');
                       }}
-                      className="h-4 w-4 accent-[#FF2D75]"
+                      className="h-4 w-4 accent-[#24B32B]"
                     />
-                    <span>Enable Smart Continuous Assistance (local CV + deduplication)</span>
+                    <span>Smart Continuous Assistance</span>
                   </label>
 
                   <div className="flex items-center gap-1.5">
@@ -926,10 +1014,10 @@ export default function VisionAssistantPage() {
                         type="button"
                         onClick={() => setAutoIntervalSec(sec)}
                         aria-pressed={autoIntervalSec === sec}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                        className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                           autoIntervalSec === sec
-                            ? 'bg-[#FF2D75] text-white'
-                            : 'bg-[#201D24] text-[#A6A1AA] border border-[#F7F4F7]/10'
+                            ? 'bg-[#24B32B] text-white'
+                            : 'border border-[#E2E8EC] bg-white text-[#777D87] hover:text-[#24262B]'
                         }`}
                       >
                         {sec}s
@@ -944,7 +1032,7 @@ export default function VisionAssistantPage() {
                       type="button"
                       disabled={!cameraActive || autoStatus === 'running'}
                       onClick={() => setAutoStatus('running')}
-                      className="btn-3d btn-3d-primary btn-3d-sm px-3.5 text-xs"
+                      className="btn-ac btn-ac-primary btn-ac-sm px-3.5 text-xs"
                     >
                       <Play className="h-3.5 w-3.5" />
                       <span>{autoStatus === 'paused' ? 'Resume' : 'Start Continuous'}</span>
@@ -953,7 +1041,7 @@ export default function VisionAssistantPage() {
                       type="button"
                       disabled={autoStatus !== 'running'}
                       onClick={() => setAutoStatus('paused')}
-                      className="btn-3d btn-3d-surface btn-3d-sm px-3.5 text-xs"
+                      className="btn-ac btn-ac-surface btn-ac-sm px-3.5 text-xs"
                     >
                       <Pause className="h-3.5 w-3.5" />
                       <span>Pause</span>
@@ -962,23 +1050,22 @@ export default function VisionAssistantPage() {
                       type="button"
                       disabled={autoStatus === 'stopped'}
                       onClick={() => setAutoStatus('stopped')}
-                      className="btn-3d btn-3d-surface btn-3d-sm px-3.5 text-xs"
+                      className="btn-ac btn-ac-surface btn-ac-sm px-3.5 text-xs"
                     >
                       <Square className="h-3.5 w-3.5" />
                       <span>Stop</span>
                     </button>
                     {dedupSkipCount > 0 && (
-                      <span className="font-mono text-[11px] text-[#A6A1AA]">
+                      <span className="font-mono text-[11px] text-[#777D87]">
                         {dedupSkipCount} unchanged frames skipped
                       </span>
                     )}
                   </div>
                 )}
 
-                {/* On-Device CV Engine Status & Optional Visual Debug Toggle */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F7F4F7]/8 pt-2.5 text-xs text-[#A6A1AA]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8EC] pt-2.5 text-xs text-[#777D87]">
                   <span className="inline-flex items-center gap-1.5 font-mono">
-                    <Cpu className="h-3.5 w-3.5 text-[#D946EF]" aria-hidden="true" />
+                    <Cpu className="h-3.5 w-3.5 text-[#168C24]" aria-hidden="true" />
                     <span>
                       Local CV (COCO-SSD): {cvStatus}
                       {cvLatencyMs !== null ? ` · ${cvLatencyMs}ms (${cvBackend})` : ''}
@@ -986,14 +1073,14 @@ export default function VisionAssistantPage() {
                     </span>
                   </span>
 
-                  <label className="flex items-center gap-2 cursor-pointer text-xs text-[#A6A1AA]">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs text-[#24262B]">
                     <input
                       type="checkbox"
                       checked={showDebugBoxes}
                       onChange={(e) => setShowDebugBoxes(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[#D946EF]"
+                      className="h-3.5 w-3.5 accent-[#24B32B]"
                     />
-                    <span>Visual Debug Boxes</span>
+                    <span>Show Detection Boxes</span>
                   </label>
                 </div>
               </div>
@@ -1001,26 +1088,26 @@ export default function VisionAssistantPage() {
           </div>
         </section>
 
-        {/* Right: Spoken Response Card + Speech Playback Controls + History */}
-        <aside className="space-y-4">
-          <div className="liquid-surface rounded-2xl p-5">
+        {/* Right: Spoken Visual Guidance + Live Audio Bar + Spatial Summary + History */}
+        <aside className="space-y-5">
+          <div className="ac-card p-6 space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
+              <h2 className="font-display text-lg font-bold text-[#24262B]">
                 Spoken Visual Guidance
               </h2>
-              <Volume2 className="h-4 w-4 text-[#FF4D9D]" aria-hidden="true" />
+              <Volume2 className="h-5 w-5 text-[#24B32B]" aria-hidden="true" />
             </div>
 
             {latestAlerts.length > 0 && (
               <div
                 role="alert"
-                className="mt-3 rounded-xl border border-[#FF2D75]/55 bg-[#FF2D75]/15 p-3.5 space-y-1"
+                className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 space-y-1"
               >
-                <p className="flex items-center gap-1.5 text-xs font-bold text-[#FF4D9D]">
+                <p className="flex items-center gap-1.5 text-xs font-bold text-amber-800">
                   <AlertTriangle className="h-4 w-4" aria-hidden="true" />
                   <span>Safety Priority Alert</span>
                 </p>
-                <ul className="list-disc pl-5 text-sm font-medium text-[#F7F4F7] space-y-0.5">
+                <ul className="list-disc pl-5 text-sm font-medium text-amber-950 space-y-0.5">
                   {latestAlerts.map((alert, idx) => (
                     <li key={idx}>{alert}</li>
                   ))}
@@ -1030,78 +1117,40 @@ export default function VisionAssistantPage() {
 
             <div
               aria-live="polite"
-              className="mt-3 min-h-[120px] rounded-xl border border-[#F7F4F7]/10 bg-[#09090B] p-4 text-base text-[#F7F4F7] leading-relaxed"
+              className="min-h-[120px] rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-4 text-base text-[#24262B] leading-relaxed"
             >
               {latestText ? (
                 <p className="whitespace-pre-wrap">{latestText}</p>
               ) : (
-                <p className="text-sm text-[#A6A1AA]">
-                  Activate the camera or upload a photo, select a Vision Mode, and tap Run or speak a command like “Mere saamne kya hai?”.
+                <p className="text-sm text-[#777D87]">
+                  Activate the camera or upload a photo, then tap Run or speak a command like “Mere saamne kya hai?”.
                 </p>
               )}
               {latestUncertain && (
-                <p className="mt-2.5 border-t border-[#F7F4F7]/10 pt-2 text-xs text-[#A6A1AA]">
-                  Uncertainty note: {latestUncertain}
+                <p className="mt-2.5 border-t border-[#E2E8EC] pt-2 text-xs text-[#777D87]">
+                  Note: {latestUncertain}
                 </p>
               )}
             </div>
 
-            {voiceNotice && (
-              <p className="mt-2.5 text-xs text-[#D946EF]">{voiceNotice}</p>
-            )}
+            {/* Global Reusable Speech Status & Controls */}
+            <SpeechStatusBar fallbackText={latestText || undefined} />
 
-            {/* Speech Playback Controls */}
-            <div className="mt-4 space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={!latestText}
-                  onClick={() => speakResponse(latestText)}
-                  className="btn-3d btn-3d-primary btn-3d-sm px-3.5 text-xs"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Repeat</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={speechState !== 'speaking'}
-                  onClick={() => {
-                    pauseSpeaking();
-                    setSpeechState('paused');
-                  }}
-                  className="btn-3d btn-3d-surface btn-3d-sm px-3.5 text-xs"
-                >
-                  <Pause className="h-3.5 w-3.5" />
-                  <span>Pause</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={speechState !== 'paused'}
-                  onClick={() => {
-                    resumeSpeaking();
-                    setSpeechState('speaking');
-                  }}
-                  className="btn-3d btn-3d-surface btn-3d-sm px-3.5 text-xs"
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  <span>Resume</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopSpeaking();
-                    setSpeechState('idle');
-                  }}
-                  className="btn-3d btn-3d-surface btn-3d-sm px-3.5 text-xs"
-                >
-                  <Square className="h-3.5 w-3.5" />
-                  <span>Stop</span>
-                </button>
-              </div>
+            {/* Dedicated Repeat & Speech Speed Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8EC] pt-3">
+              <button
+                type="button"
+                disabled={!latestText}
+                onClick={() => speakResponse(latestText, 'vision-repeat-btn')}
+                className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>Speak Description</span>
+              </button>
 
-              <div className="flex items-center justify-between gap-3 pt-1">
-                <label htmlFor="vision-speed" className="text-xs font-semibold text-[#A6A1AA]">
-                  Speech Speed ({settings.speechRate.toFixed(1)}x)
+              <div className="flex items-center gap-2.5">
+                <label htmlFor="vision-speed" className="text-xs font-medium text-[#777D87]">
+                  Speed ({speech.rate.toFixed(1)}x)
                 </label>
                 <input
                   id="vision-speed"
@@ -1109,30 +1158,29 @@ export default function VisionAssistantPage() {
                   min={0.6}
                   max={1.6}
                   step={0.1}
-                  value={settings.speechRate}
-                  onChange={(e) => updateSettings({ speechRate: Number(e.target.value) })}
-                  className="w-40 accent-[#FF2D75]"
+                  value={speech.rate}
+                  onChange={(e) => speech.setRate(Number(e.target.value))}
+                  className="w-28 accent-[#24B32B]"
                 />
               </div>
             </div>
           </div>
 
-          {/* Spatial Detections Summary (Clean, accessible text — no raw boxes clutter) */}
           {detectedObjects.length > 0 && (
-            <div className="liquid-panel rounded-2xl p-4 space-y-2">
-              <h3 className="font-display text-sm font-bold text-[#F7F4F7]">
+            <div className="ac-card p-5 space-y-2.5">
+              <h3 className="font-display text-sm font-bold text-[#24262B]">
                 Detected Spatial Objects ({detectedObjects.length})
               </h3>
               <ul className="space-y-1.5 text-xs">
                 {detectedObjects.slice(0, 5).map((obj) => (
                   <li
                     key={obj.id}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-[#F7F4F7]/8 bg-[#09090B]/70 px-3 py-2"
+                    className="flex items-center justify-between gap-2 rounded-lg border border-[#E2E8EC] bg-[#F2F8FC] px-3 py-2"
                   >
-                    <span className="font-semibold text-[#F7F4F7] capitalize">
+                    <span className="font-semibold text-[#24262B] capitalize">
                       {obj.label} ({obj.hinglishLabel})
                     </span>
-                    <span className="font-mono text-[11px] text-[#A6A1AA]">
+                    <span className="font-mono text-[11px] text-[#168C24]">
                       {obj.horizontal} · ~{obj.proximity}
                     </span>
                   </li>
@@ -1142,48 +1190,49 @@ export default function VisionAssistantPage() {
           )}
 
           {/* Recent Observations */}
-          <div className="liquid-panel rounded-2xl p-4">
+          <div className="ac-card p-5">
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-display text-sm font-bold text-[#F7F4F7]">
+              <h3 className="font-display text-sm font-bold text-[#24262B]">
                 Recent Observations ({history.length})
               </h3>
               {history.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setHistory([])}
-                  className="text-xs font-semibold text-[#A6A1AA] hover:text-[#FF4D9D]"
+                  className="text-xs font-semibold text-[#777D87] hover:text-[#168C24] transition-colors cursor-pointer"
                 >
                   Clear
                 </button>
               )}
             </div>
             {history.length === 0 ? (
-              <p className="text-xs text-[#A6A1AA]">
-                Scene descriptions, safety alerts, OCR readings, and answers will appear here for easy replay.
+              <p className="text-xs text-[#777D87]">
+                Scene descriptions, safety alerts, and OCR readings appear here for instant replay.
               </p>
             ) : (
               <ul className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
                 {history.map((item) => (
                   <li
                     key={item.id}
-                    className="rounded-xl border border-[#F7F4F7]/8 bg-[#09090B]/70 p-3 text-xs"
+                    className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="font-mono font-semibold text-[#FF4D9D]">
+                      <span className="font-mono font-semibold text-[#168C24]">
                         {item.kind} · {item.timestamp}
                       </span>
                       <button
                         type="button"
-                        onClick={() => speakResponse(item.result)}
-                        className="font-semibold text-[#D946EF] hover:underline"
+                        onClick={() => speakResponse(item.result, item.id)}
+                        className="inline-flex items-center gap-1 font-semibold text-[#168C24] hover:underline cursor-pointer"
                       >
-                        Speak
+                        <Volume2 className="h-3.5 w-3.5" />
+                        <span>Speak</span>
                       </button>
                     </div>
                     {item.question && (
-                      <p className="font-semibold text-[#F7F4F7] mb-1">Q: {item.question}</p>
+                      <p className="font-semibold text-[#24262B] mb-1">Q: {item.question}</p>
                     )}
-                    <p className="text-[#A6A1AA] leading-relaxed">{item.result}</p>
+                    <p className="text-[#777D87] leading-relaxed">{item.result}</p>
                   </li>
                 ))}
               </ul>

@@ -6,10 +6,14 @@ import {
   Camera,
   Check,
   Copy,
+  ExternalLink,
+  Globe,
   Hand,
   ImagePlus,
   Mic,
   MicOff,
+  Pause,
+  Play,
   Plus,
   RefreshCw,
   Send,
@@ -18,7 +22,9 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import SpeechStatusBar, { SoundWaveIcon } from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
+import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { sendUniversalChat } from '../../services/api';
 import {
   captureSampledFrame,
@@ -32,9 +38,7 @@ import {
 import {
   isSpeechRecognitionSupported,
   mapSpokenLanguageToBcp47,
-  speakAloud,
   startSpeechRecognition,
-  stopSpeaking,
   type SpeechSessionHandle,
 } from '../../services/speechService';
 import type {
@@ -79,6 +83,7 @@ function loadConversations(): ChatConversation[] {
 export default function UniversalChatPage() {
   const navigate = useNavigate();
   const { settings, updateSettings } = useSettings();
+  const speech = useSpeechSynthesis();
 
   const [conversations, setConversations] = useState<ChatConversation[]>(loadConversations);
   const [activeId, setActiveId] = useState<string>(() => loadConversations()[0]?.id ?? '');
@@ -88,16 +93,15 @@ export default function UniversalChatPage() {
   const [chatError, setChatError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
-  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [enableSearch, setEnableSearch] = useState(true);
 
-  // Quick camera snapshot for multimodal chat
   const [cameraModalOpen, setCameraModalOpen] = useState(false);
   const [cameraErr, setCameraErr] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
-  const speechRef = useRef<SpeechSessionHandle | null>(null);
+  const micRef = useRef<SpeechSessionHandle | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
 
   const activeConversation =
@@ -105,7 +109,6 @@ export default function UniversalChatPage() {
 
   useEffect(() => {
     try {
-      // Persist text history cleanly (strip large base64 previews from storage to stay under quota)
       const compact = conversations.slice(0, 12).map((c) => ({
         ...c,
         messages: c.messages.slice(-24).map((m) => ({ ...m, imagePreview: undefined })),
@@ -123,23 +126,28 @@ export default function UniversalChatPage() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
-      speechRef.current?.abort();
+      micRef.current?.abort();
       stopCameraStream(streamRef.current);
-      stopSpeaking();
     };
   }, []);
 
   const speakMessage = useCallback(
-    (text: string) => {
-      speakAloud(text, {
-        lang: settings.speechLanguage,
-        rate: settings.speechRate,
-        volume: settings.speechVolume,
-        voiceURI: settings.voiceURI,
-        onVoiceNotice: (notice) => setVoiceNotice(notice),
+    (msg: ChatMessage) => {
+      const speechId = `chat-${msg.id}`;
+      if (speech.activeId === speechId && speech.isSpeaking) {
+        speech.pause();
+        return;
+      }
+      if (speech.activeId === speechId && speech.isPaused) {
+        speech.resume();
+        return;
+      }
+      void speech.speak(msg.content, {
+        language: msg.language ?? settings.speechLanguage,
+        id: speechId,
       });
     },
-    [settings.speechLanguage, settings.speechRate, settings.speechVolume, settings.voiceURI]
+    [settings.speechLanguage, speech]
   );
 
   const sendMessage = useCallback(
@@ -205,6 +213,7 @@ export default function UniversalChatPage() {
             profile: settings.selectedProfile ?? 'other',
             history: historyPayload,
             image: img ?? undefined,
+            enableSearch,
           },
           controller.signal
         );
@@ -215,6 +224,9 @@ export default function UniversalChatPage() {
           content: res.reply,
           timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
           language: res.language,
+          searchUsed: res.searchUsed,
+          sources: Array.isArray(res.sources) ? res.sources : undefined,
+          searchNotice: res.searchNotice,
         };
 
         setConversations((prev) =>
@@ -226,14 +238,17 @@ export default function UniversalChatPage() {
         );
 
         if (settings.autoSpeak) {
-          speakMessage(res.reply);
+          void speech.speak(res.reply, {
+            language: res.language ?? settings.speechLanguage,
+            id: `chat-${aiMsg.id}`,
+          });
         }
       } catch (err) {
         if ((err as Error).name === 'AbortError') return;
         setChatError(
           err instanceof Error
             ? err.message
-            : 'Universal AI Chatbot could not complete this request.'
+            : 'AI Chatbot could not complete this request.'
         );
       } finally {
         setIsGenerating(false);
@@ -242,10 +257,12 @@ export default function UniversalChatPage() {
     [
       activeConversation,
       attachedImage,
+      enableSearch,
       settings.aiLanguage,
       settings.autoSpeak,
       settings.selectedProfile,
-      speakMessage,
+      settings.speechLanguage,
+      speech,
     ]
   );
 
@@ -276,6 +293,7 @@ export default function UniversalChatPage() {
 
   const handleNewConversation = () => {
     abortRef.current?.abort();
+    speech.stop();
     setIsGenerating(false);
     setChatError(null);
     const fresh = createEmptyConversation();
@@ -285,8 +303,8 @@ export default function UniversalChatPage() {
 
   const handleClearHistory = () => {
     abortRef.current?.abort();
+    speech.stop();
     setIsGenerating(false);
-    stopSpeaking();
     const fresh = createEmptyConversation();
     setConversations([fresh]);
     setActiveId(fresh.id);
@@ -315,12 +333,12 @@ export default function UniversalChatPage() {
 
   const handleToggleVoiceInput = () => {
     if (isListening) {
-      speechRef.current?.stop();
+      micRef.current?.stop();
       setIsListening(false);
       return;
     }
     setChatError(null);
-    stopSpeaking();
+    speech.stop();
     const session = startSpeechRecognition({
       lang: mapSpokenLanguageToBcp47(settings.speechLanguage),
       onInterim: (t) => setInputText(t),
@@ -335,7 +353,7 @@ export default function UniversalChatPage() {
       onEnd: () => setIsListening(false),
     });
     if (session) {
-      speechRef.current = session;
+      micRef.current = session;
       setIsListening(true);
     }
   };
@@ -396,15 +414,28 @@ export default function UniversalChatPage() {
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-xs font-semibold text-[#FF4D9D]">
-            Universal AI Companion · {settings.aiLanguage.toUpperCase()} · {PROFILE_LABELS[activeProfile]}
-          </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-[#F7F4F7]">
-            Ask Anything — Unrestricted Multimodal AI
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
+            AI Accessibility Chatbot
           </h1>
+          <p className="mt-1 text-sm text-[#777D87]">
+            Ask any question in Hindi, Hinglish, or English and listen to answers aloud.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setEnableSearch((v) => !v)}
+            aria-pressed={enableSearch}
+            data-testid="toggle-web-search"
+            className={`btn-ac btn-ac-sm px-3.5 text-xs ${
+              enableSearch ? 'btn-ac-secondary' : 'btn-ac-surface'
+            }`}
+          >
+            <Globe className={`h-4 w-4 ${enableSearch ? 'text-[#168C24]' : 'text-[#777D87]'}`} aria-hidden="true" />
+            <span>{enableSearch ? 'Web Search On' : 'Web Search Off'}</span>
+          </button>
+
           <label htmlFor="chat-profile-mode" className="sr-only">
             Response accessibility style
           </label>
@@ -414,11 +445,11 @@ export default function UniversalChatPage() {
             onChange={(e) =>
               updateSettings({ selectedProfile: e.target.value as AccessibilityProfile })
             }
-            className="h-11 rounded-xl border border-[#F7F4F7]/15 bg-[#151419] px-3 text-xs font-semibold text-[#F7F4F7]"
+            className="h-10 rounded-xl border border-[#E2E8EC] bg-white px-3.5 text-xs font-semibold text-[#24262B] focus:border-[#24B32B] focus:outline-none"
           >
             {(Object.keys(PROFILE_LABELS) as AccessibilityProfile[]).map((k) => (
               <option key={k} value={k}>
-                Mode: {PROFILE_LABELS[k]}
+                {PROFILE_LABELS[k]}
               </option>
             ))}
           </select>
@@ -426,7 +457,7 @@ export default function UniversalChatPage() {
           <button
             type="button"
             onClick={handleNewConversation}
-            className="btn-3d btn-3d-primary btn-3d-sm px-4 text-xs"
+            className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>New Chat</span>
@@ -435,37 +466,25 @@ export default function UniversalChatPage() {
           <button
             type="button"
             onClick={handleClearHistory}
-            className="btn-3d btn-3d-surface btn-3d-sm px-3.5 text-xs"
+            className="btn-ac btn-ac-surface btn-ac-sm px-3.5 text-xs"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
-            <span>Clear All</span>
+            <span>Clear</span>
           </button>
         </div>
       </div>
 
-      {voiceNotice && (
-        <div
-          role="status"
-          className="rounded-xl border border-[#D946EF]/40 bg-[#D946EF]/12 px-4 py-2.5 text-xs text-[#F7F4F7] flex items-center justify-between gap-3"
-        >
-          <span>{voiceNotice}</span>
-          <button
-            type="button"
-            onClick={() => setVoiceNotice(null)}
-            aria-label="Dismiss voice notice"
-            className="text-[#A6A1AA] hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
+      {/* Live Speech Status Bar when audio is active or has an error */}
+      {(speech.isSpeaking || speech.isPaused || speech.isLoadingAudio || speech.error) && (
+        <SpeechStatusBar />
       )}
 
-      {/* Main Split Workspace: History Sidebar + Active Chat Canvas */}
-      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-5 items-start">
+      {/* Main Split Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-[250px_1fr] gap-5 items-start">
         {/* Conversation History Sidebar */}
-        <aside className="liquid-panel rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-bold text-[#F7F4F7]">
+        <aside className="surface-card rounded-2xl p-4 space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="font-display text-sm font-bold text-[#24262B]">
               Conversations ({conversations.length})
             </h2>
           </div>
@@ -480,12 +499,12 @@ export default function UniversalChatPage() {
                   onClick={() => setActiveId(conv.id)}
                   className={`w-full rounded-xl border p-3 text-left transition-colors ${
                     selected
-                      ? 'border-[#FF2D75] bg-[#FF2D75]/15 text-[#F7F4F7]'
-                      : 'border-[#F7F4F7]/8 bg-[#201D24]/70 text-[#A6A1AA] hover:border-[#F7F4F7]/20 hover:text-[#F7F4F7]'
+                      ? 'border-[#24B32B] bg-[#E8F6E8] text-[#24262B]'
+                      : 'border-transparent bg-[#F2F8FC] text-[#777D87] hover:border-[#E2E8EC] hover:text-[#24262B]'
                   }`}
                 >
-                  <span className="block truncate text-xs font-bold">{conv.title}</span>
-                  <span className="mt-0.5 block text-[11px] opacity-75">
+                  <span className="block truncate text-xs font-bold text-[#24262B]">{conv.title}</span>
+                  <span className="mt-0.5 block text-[11px] text-[#777D87]">
                     {conv.messages.length} messages · {conv.createdAt}
                   </span>
                 </button>
@@ -495,33 +514,32 @@ export default function UniversalChatPage() {
         </aside>
 
         {/* Active Conversation Panel */}
-        <section className="liquid-surface flex flex-col rounded-2xl overflow-hidden min-h-[580px]">
-          {/* Messages Thread */}
-          <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6 max-h-[540px]">
+        <section className="surface-card flex flex-col rounded-2xl overflow-hidden min-h-[560px]">
+          <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-7 max-h-[540px]">
             {activeConversation && activeConversation.messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-10 text-center">
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[#FF2D75]/40 bg-[#FF2D75]/15 text-[#FF4D9D]">
-                  <Bot className="h-8 w-8" aria-hidden="true" />
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E8F6E8] text-[#168C24]">
+                  <Bot className="h-7 w-7" aria-hidden="true" />
                 </div>
-                <h2 className="mt-4 font-display text-xl font-bold text-[#F7F4F7]">
-                  Koi bhi sawaal poochein — Hindi, Hinglish ya English mein
+                <h2 className="mt-4 font-display text-xl font-bold text-[#24262B]">
+                  Koi bhi sawaal poochein
                 </h2>
-                <p className="mt-1.5 max-w-lg text-sm text-[#A6A1AA]">
-                  Ask science, everyday questions, translations, document explanations, or attach a photo. Any reply can be spoken aloud, shown on the 3D Sign Avatar, or sent to Reading Assistant.
+                <p className="mt-1.5 max-w-md text-sm text-[#777D87]">
+                  Ask anything in Hindi, Hinglish, or English, or attach an image. Every reply can be heard aloud or signed on the 3D avatar.
                 </p>
 
                 <div className="mt-6 flex flex-wrap justify-center gap-2 max-w-2xl">
                   {[
                     'Explain gravity in simple Hindi',
                     'AI aur Machine Learning mein kya antar hai?',
-                    'Translate "Kal mujhe doctor ke paas jaana hai" into polite English',
-                    'Give me 3 easy tips to focus while reading long articles',
+                    'Give me 3 easy tips for comfortable reading',
+                    'What is Indian Sign Language?',
                   ].map((prompt) => (
                     <button
                       key={prompt}
                       type="button"
                       onClick={() => void sendMessage(prompt)}
-                      className="btn-3d btn-3d-surface btn-3d-sm px-3.5 text-xs font-medium text-[#F7F4F7]"
+                      className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 py-2.5 text-xs font-semibold text-[#24262B] transition-colors hover:border-[#24B32B] hover:bg-[#E8F6E8] hover:text-[#168C24]"
                     >
                       {prompt}
                     </button>
@@ -533,6 +551,10 @@ export default function UniversalChatPage() {
                 const isUser = msg.role === 'user';
                 const isLastAssistant =
                   !isUser && idx === activeConversation.messages.length - 1;
+                const speechId = `chat-${msg.id}`;
+                const isThisSpeaking = speech.activeId === speechId && speech.isSpeaking;
+                const isThisPaused = speech.activeId === speechId && speech.isPaused;
+
                 return (
                   <article
                     key={msg.id}
@@ -541,66 +563,121 @@ export default function UniversalChatPage() {
                     <div
                       className={`max-w-[90%] sm:max-w-[82%] rounded-2xl px-4 py-3.5 ${
                         isUser
-                          ? 'bg-[#FF2D75] text-white shadow-[0_8px_20px_-10px_rgba(255,45,117,0.6)]'
-                          : 'border border-[#F7F4F7]/10 bg-[#151419] text-[#F7F4F7]'
+                          ? 'bg-[#292B31] text-white'
+                          : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B]'
                       }`}
                     >
                       {msg.imagePreview && (
                         <img
                           src={msg.imagePreview}
                           alt="Attached user image"
-                          className="mb-2.5 max-h-48 rounded-xl border border-white/15 object-contain"
+                          className="mb-2.5 max-h-48 rounded-xl object-contain"
                         />
                       )}
                       <p className="whitespace-pre-wrap text-sm sm:text-base leading-relaxed">
                         {msg.content}
                       </p>
+
+                      {!isUser && msg.sources && msg.sources.length > 0 && (
+                        <div className="mt-3 border-t border-[#E2E8EC] pt-2.5 space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#168C24]">
+                            <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Verified Web Sources</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {msg.sources.map((src) => (
+                              <a
+                                key={src.uri}
+                                href={src.uri}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[#E2E8EC] bg-white px-2.5 py-1 text-xs text-[#24262B] hover:border-[#24B32B] transition-colors"
+                              >
+                                <span className="truncate max-w-[200px]">{src.title}</span>
+                                <ExternalLink className="h-3 w-3 shrink-0 text-[#777D87]" aria-hidden="true" />
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
                       <p
                         className={`mt-1.5 font-mono text-[11px] ${
-                          isUser ? 'text-white/75' : 'text-[#A6A1AA]'
+                          isUser ? 'text-white/70' : 'text-[#777D87]'
                         }`}
                       >
                         {isUser ? 'You' : 'Accessibility Copilot'} · {msg.timestamp}
                       </p>
                     </div>
 
-                    {/* Cross-Module Accessibility Actions on AI Replies */}
+                    {/* Working Audio & Cross-Module Actions on Every AI Reply */}
                     {!isUser && (
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => speakMessage(msg.content)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#F7F4F7]/12 bg-[#201D24] px-2.5 py-1.5 text-xs font-semibold text-[#F7F4F7] hover:border-[#FF4D9D]"
+                          onClick={() => speakMessage(msg)}
+                          data-testid={`chat-speak-${msg.id}`}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            isThisSpeaking || isThisPaused
+                              ? 'bg-[#24B32B] text-white'
+                              : 'border border-[#24B32B] bg-[#E8F6E8] text-[#168C24] hover:bg-[#D8F0D8]'
+                          }`}
                         >
-                          <Volume2 className="h-3.5 w-3.5 text-[#FF4D9D]" />
-                          <span>Listen</span>
+                          {isThisSpeaking ? (
+                            <>
+                              <Pause className="h-3.5 w-3.5" />
+                              <span>Pause</span>
+                              <SoundWaveIcon active />
+                            </>
+                          ) : isThisPaused ? (
+                            <>
+                              <Play className="h-3.5 w-3.5" />
+                              <span>Resume</span>
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="h-3.5 w-3.5" />
+                              <span>Listen</span>
+                            </>
+                          )}
                         </button>
+
+                        {(isThisSpeaking || isThisPaused) && (
+                          <button
+                            type="button"
+                            onClick={speech.stop}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#24262B] hover:border-[#24B32B]"
+                          >
+                            <Square className="h-3 w-3" />
+                            <span>Stop</span>
+                          </button>
+                        )}
 
                         <button
                           type="button"
                           onClick={() => handleShowInSign(msg.content)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D946EF]/35 bg-[#D946EF]/15 px-2.5 py-1.5 text-xs font-semibold text-[#F7F4F7] hover:border-[#D946EF]"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#24262B] hover:border-[#24B32B] hover:text-[#168C24] transition-colors"
                         >
-                          <Hand className="h-3.5 w-3.5 text-[#D946EF]" />
-                          <span>Show in Sign Language</span>
+                          <Hand className="h-3.5 w-3.5 text-[#24B32B]" />
+                          <span>Sign</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleOpenInReading(msg.content)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#F7F4F7]/12 bg-[#201D24] px-2.5 py-1.5 text-xs font-semibold text-[#F7F4F7] hover:border-[#FF4D9D]"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#24262B] hover:border-[#24B32B] hover:text-[#168C24] transition-colors"
                         >
-                          <BookOpen className="h-3.5 w-3.5 text-[#A6A1AA]" />
+                          <BookOpen className="h-3.5 w-3.5 text-[#777D87]" />
                           <span>Read Mode</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => void handleCopy(msg)}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#F7F4F7]/12 bg-[#201D24] px-2.5 py-1.5 text-xs font-semibold text-[#A6A1AA] hover:text-[#F7F4F7]"
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#777D87] hover:text-[#24262B] transition-colors"
                         >
                           {copiedId === msg.id ? (
-                            <Check className="h-3.5 w-3.5 text-[#FF4D9D]" />
+                            <Check className="h-3.5 w-3.5 text-[#24B32B]" />
                           ) : (
                             <Copy className="h-3.5 w-3.5" />
                           )}
@@ -611,7 +688,7 @@ export default function UniversalChatPage() {
                           <button
                             type="button"
                             onClick={handleRegenerate}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#F7F4F7]/12 bg-[#201D24] px-2.5 py-1.5 text-xs font-semibold text-[#A6A1AA] hover:text-[#F7F4F7]"
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#777D87] hover:text-[#24262B] transition-colors"
                           >
                             <RefreshCw className="h-3.5 w-3.5" />
                             <span>Regenerate</span>
@@ -625,13 +702,13 @@ export default function UniversalChatPage() {
             )}
 
             {isGenerating && (
-              <div className="flex items-center gap-3 rounded-2xl border border-[#FF2D75]/30 bg-[#151419] px-4 py-3 text-sm text-[#F7F4F7]">
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#FF4D9D] border-t-transparent" />
+              <div className="flex items-center gap-3 rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 py-3 text-sm text-[#24262B]">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#24B32B] border-t-transparent" />
                 <span>Thinking in {settings.aiLanguage}...</span>
                 <button
                   type="button"
                   onClick={handleStopGeneration}
-                  className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#F7F4F7]/15 bg-[#201D24] px-3 py-1 text-xs font-semibold text-[#F7F4F7]"
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8EC] bg-white px-3 py-1 text-xs font-semibold text-[#24262B]"
                 >
                   <Square className="h-3 w-3" />
                   <span>Stop</span>
@@ -642,7 +719,7 @@ export default function UniversalChatPage() {
             {chatError && (
               <p
                 role="alert"
-                className="rounded-xl border border-[#FF2D75]/50 bg-[#FF2D75]/15 px-4 py-3 text-sm font-medium text-[#F7F4F7]"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800"
               >
                 {chatError}
               </p>
@@ -650,23 +727,23 @@ export default function UniversalChatPage() {
             <div ref={endRef} />
           </div>
 
-          {/* Multimodal Composer Footer */}
-          <div className="border-t border-[#F7F4F7]/10 bg-[#151419] p-4 space-y-3">
+          {/* Dark Charcoal Multimodal Composer Footer */}
+          <div className="border-t border-[#383B43] bg-[#292B31] p-4 space-y-3">
             {attachedImage && (
-              <div className="flex items-center gap-3 rounded-xl border border-[#FF2D75]/35 bg-[#201D24] p-2.5">
+              <div className="flex items-center gap-3 rounded-xl bg-[#383B43] p-2.5">
                 <img
                   src={attachedImage}
                   alt="Preview to send with question"
                   className="h-14 w-14 rounded-lg object-cover"
                 />
-                <span className="text-xs font-medium text-[#F7F4F7]">
-                  Image attached — ask anything about it (e.g. “Explain this in simple Hindi”)
+                <span className="text-xs font-medium text-white">
+                  Image attached — ask anything about it
                 </span>
                 <button
                   type="button"
                   onClick={() => setAttachedImage(null)}
                   aria-label="Remove attached image"
-                  className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg bg-[#09090B] text-[#A6A1AA] hover:text-white"
+                  className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-white"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -686,19 +763,19 @@ export default function UniversalChatPage() {
                   onClick={handleToggleVoiceInput}
                   disabled={!isSpeechRecognitionSupported() || isGenerating}
                   aria-label={isListening ? 'Stop voice input' : 'Speak your question'}
-                  className={`btn-3d px-3.5 ${
-                    isListening ? 'btn-3d-primary' : 'btn-3d-secondary'
+                  className={`btn-ac px-3.5 ${
+                    isListening ? 'btn-ac-primary' : 'btn-ac-dark'
                   }`}
                 >
-                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#24B32B]" />}
                   <span className="text-xs">{isListening ? 'Listening' : 'Voice'}</span>
                 </button>
 
                 <label
-                  className="btn-3d btn-3d-surface px-3.5 cursor-pointer"
+                  className="btn-ac btn-ac-dark px-3.5 cursor-pointer"
                   aria-label="Attach image to ask AI"
                 >
-                  <ImagePlus className="h-4 w-4 text-[#FF4D9D]" aria-hidden="true" />
+                  <ImagePlus className="h-4 w-4 text-[#7CE582]" aria-hidden="true" />
                   <input
                     type="file"
                     accept="image/*"
@@ -711,9 +788,9 @@ export default function UniversalChatPage() {
                   type="button"
                   onClick={() => void openCameraSnapshot()}
                   aria-label="Capture camera photo for chat"
-                  className="btn-3d btn-3d-surface px-3.5"
+                  className="btn-ac btn-ac-dark px-3.5"
                 >
-                  <Camera className="h-4 w-4 text-[#D946EF]" aria-hidden="true" />
+                  <Camera className="h-4 w-4 text-white/85" aria-hidden="true" />
                 </button>
               </div>
 
@@ -726,13 +803,13 @@ export default function UniversalChatPage() {
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder="Ask anything in Hindi, Hinglish, or English..."
-                className="min-h-[48px] flex-1 rounded-xl border border-[#F7F4F7]/15 bg-[#09090B] px-4 text-sm text-[#F7F4F7] placeholder:text-[#A6A1AA] focus:border-[#FF2D75] focus:outline-none"
+                className="min-h-[46px] flex-1 rounded-xl border border-white/10 bg-[#383B43] px-4 text-sm text-white placeholder:text-white/55 focus:border-[#24B32B] focus:outline-none"
               />
 
               <button
                 type="submit"
                 disabled={isGenerating || (!inputText.trim() && !attachedImage)}
-                className="btn-3d btn-3d-primary px-5 text-sm"
+                className="btn-ac btn-ac-primary px-5 text-sm"
               >
                 <Send className="h-4 w-4" aria-hidden="true" />
                 <span>Send</span>
@@ -742,46 +819,46 @@ export default function UniversalChatPage() {
         </section>
       </div>
 
-      {/* Camera Snapshot Modal for Multimodal Chat */}
+      {/* Camera Snapshot Modal */}
       {cameraModalOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Capture photo for AI Chatbot"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#292B31]/75 backdrop-blur-xs p-4"
         >
-          <div className="liquid-surface w-full max-w-lg rounded-2xl p-5 space-y-4">
+          <div className="surface-card w-full max-w-lg rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
-                Capture Camera Context
+              <h2 className="font-display text-lg font-bold text-[#24262B]">
+                Capture Camera Photo
               </h2>
               <button
                 type="button"
                 onClick={closeCameraSnapshot}
                 aria-label="Close camera capture"
-                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#201D24] text-[#F7F4F7]"
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
             {cameraErr ? (
-              <p className="rounded-xl bg-[#FF2D75]/15 p-3 text-sm text-[#F7F4F7]">{cameraErr}</p>
+              <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{cameraErr}</p>
             ) : (
-              <div className="overflow-hidden rounded-xl bg-black aspect-video">
+              <div className="overflow-hidden rounded-xl bg-[#292B31] aspect-video">
                 <video ref={videoRef} autoPlay playsInline muted className="h-full w-full object-cover" />
               </div>
             )}
             <div className="flex justify-end gap-2.5">
-              <button type="button" onClick={closeCameraSnapshot} className="btn-3d btn-3d-surface px-4 text-sm">
+              <button type="button" onClick={closeCameraSnapshot} className="btn-ac btn-ac-surface px-4 text-sm">
                 Cancel
               </button>
               <button
                 type="button"
                 disabled={Boolean(cameraErr)}
                 onClick={captureCameraForChat}
-                className="btn-3d btn-3d-primary px-5 text-sm"
+                className="btn-ac btn-ac-primary px-5 text-sm"
               >
-                Use Snapshot
+                Use Photo
               </button>
             </div>
           </div>

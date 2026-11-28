@@ -11,10 +11,14 @@ import {
   SkipBack,
   SkipForward,
   Square,
+  Volume2,
   ZoomIn,
 } from 'lucide-react';
 import type { CameraPreset } from '../../components/avatar/SignAvatarStage';
+import ISLPhraseLibrary from '../../components/ISLPhraseLibrary';
+import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
+import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import { translateSentenceToVerifiedSign } from '../../services/signBridgeService';
 import {
   isSpeechRecognitionSupported,
@@ -23,6 +27,7 @@ import {
   type SpeechSessionHandle,
 } from '../../services/speechService';
 import { compileSignSequence } from '../../sign/signEngine';
+import type { ISLPhraseEntry } from '../../sign/islPhraseLibrary';
 import { CURATED_SIGN_PHRASES } from '../../utils/intentClassifier';
 import type {
   CompiledSignSequence,
@@ -36,6 +41,7 @@ const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5] as const;
 
 export default function SignAvatarPage() {
   const { settings, updateSettings } = useSettings();
+  const speech = useSpeechSynthesis();
   const signLanguage = settings.signLanguage;
 
   const [inputText, setInputText] = useState('');
@@ -59,6 +65,7 @@ export default function SignAvatarPage() {
   const [playbackTime, setPlaybackTime] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [speed, setSpeed] = useState(1);
+  const [activePhraseId, setActivePhraseId] = useState<string | null>(CURATED_SIGN_PHRASES[3].id);
 
   const speechRef = useRef<SpeechSessionHandle | null>(null);
 
@@ -97,6 +104,7 @@ export default function SignAvatarPage() {
       setSequence(result.sequence);
       setSemanticSummary(result.semanticSummary);
       setUnsupportedConcepts(result.unsupportedConcepts);
+      setActivePhraseId(null);
       setPlaybackTime(0);
       setActiveIndex(0);
       setStatus('playing');
@@ -105,6 +113,23 @@ export default function SignAvatarPage() {
     } finally {
       setIsTranslating(false);
     }
+  };
+
+  const handleSelectISLPhrase = (phrase: ISLPhraseEntry) => {
+    const compiled = compileSignSequence(
+      phrase.glossIdsByLang[signLanguage],
+      phrase.english,
+      signLanguage,
+      phrase.explanationByLang[signLanguage]
+    );
+    setSequence(compiled);
+    setSemanticSummary(`${phrase.english} (${phrase.hindi})`);
+    setUnsupportedConcepts([]);
+    setActivePhraseId(phrase.id);
+    setPlaybackTime(0);
+    setActiveIndex(0);
+    setStatus('playing');
+    setErrorMsg(null);
   };
 
   const handleToggleMic = () => {
@@ -140,24 +165,26 @@ export default function SignAvatarPage() {
       : sequence.items[0] ?? null;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Header + Appearance & Language Switchers */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
-          <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF4D9D]">
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
             3D Sign Language Avatar Studio
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#F7F4F7]">
+          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
             Articulated 3D Sign Interpreter
           </h1>
+          <p className="mt-1 text-sm text-[#777D87]">
+            Practice or translate any sentence with distinct male and female 3D sign avatars and speed controls.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Male / Female Interpreter Appearance Toggle */}
           <div
             role="group"
             aria-label="Interpreter appearance"
-            className="flex items-center gap-1 rounded-xl border border-[#F7F4F7]/10 bg-[#151419] p-1"
+            className="flex items-center gap-1 rounded-xl border border-[#E2E8EC] bg-white p-1"
           >
             {(['female', 'male'] as const).map((app) => (
               <button
@@ -165,10 +192,10 @@ export default function SignAvatarPage() {
                 type="button"
                 onClick={() => updateSettings({ avatarAppearance: app })}
                 aria-pressed={settings.avatarAppearance === app}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold capitalize transition-colors ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors cursor-pointer ${
                   settings.avatarAppearance === app
-                    ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                    : 'text-[#A6A1AA] hover:text-[#F7F4F7]'
+                    ? 'bg-[#24B32B] text-white'
+                    : 'text-[#777D87] hover:text-[#24262B]'
                 }`}
               >
                 {app} Avatar
@@ -176,11 +203,10 @@ export default function SignAvatarPage() {
             ))}
           </div>
 
-          {/* Sign Language Selector */}
           <div
             role="group"
             aria-label="Sign language"
-            className="flex items-center gap-1 rounded-xl border border-[#F7F4F7]/10 bg-[#151419] p-1"
+            className="flex items-center gap-1 rounded-xl border border-[#E2E8EC] bg-white p-1"
           >
             {(['ASL', 'BSL', 'ISL'] as SignLanguageCode[]).map((lang) => (
               <button
@@ -188,10 +214,10 @@ export default function SignAvatarPage() {
                 type="button"
                 onClick={() => updateSettings({ signLanguage: lang })}
                 aria-pressed={signLanguage === lang}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   signLanguage === lang
-                    ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                    : 'text-[#A6A1AA] hover:text-[#F7F4F7]'
+                    ? 'bg-[#24B32B] text-white'
+                    : 'text-[#777D87] hover:text-[#24262B]'
                 }`}
               >
                 {lang}
@@ -201,23 +227,23 @@ export default function SignAvatarPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.85fr] gap-5 items-start">
-        {/* Main 3D Stage & Full Playback Dock */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.85fr] gap-6 items-start">
+        {/* Main Dark Charcoal 3D Stage & Playback Dock */}
         <section
           className={
             isFullScreen
-              ? 'fixed inset-0 z-50 flex flex-col bg-[#09090B]'
-              : 'liquid-surface overflow-hidden rounded-2xl'
+              ? 'fixed inset-0 z-50 flex flex-col bg-[#292B31]'
+              : 'ac-card overflow-hidden'
           }
         >
           <div
-            className={`relative w-full bg-[#151419] ${
+            className={`relative w-full bg-[#292B31] ${
               isFullScreen ? 'flex-1' : 'h-[420px] sm:h-[490px]'
             }`}
           >
             <Suspense
               fallback={
-                <div className="flex h-full items-center justify-center text-sm text-[#A6A1AA]">
+                <div className="flex h-full items-center justify-center text-sm text-white/75">
                   Loading 3D sign interpreter...
                 </div>
               }
@@ -239,8 +265,8 @@ export default function SignAvatarPage() {
             </Suspense>
 
             {/* Active Sign Indicator */}
-            <div className="absolute left-3 top-3 max-w-[72%] rounded-xl border border-[#F7F4F7]/12 bg-[#09090B]/90 px-3.5 py-2 text-[#F7F4F7] shadow">
-              <p className="font-mono text-xs font-bold text-[#FF4D9D]">
+            <div className="absolute left-3.5 top-3.5 max-w-[72%] rounded-xl bg-[#292B31]/90 border border-white/10 px-3.5 py-2 text-white">
+              <p className="font-mono text-xs font-semibold text-[#24B32B]">
                 {isTranslating
                   ? `Translating to ${signLanguage}...`
                   : activeItem
@@ -248,14 +274,14 @@ export default function SignAvatarPage() {
                     : sequence.originalText}
               </p>
               {activeItem && !isTranslating && (
-                <p className="mt-0.5 text-[11px] text-[#A6A1AA] line-clamp-2">
+                <p className="mt-0.5 text-[11px] text-white/75 line-clamp-2">
                   {activeItem.entry.description}
                 </p>
               )}
             </div>
 
             {/* Camera Zoom & Fullscreen Controls */}
-            <div className="absolute right-3 top-3 flex items-center gap-2">
+            <div className="absolute right-3.5 top-3.5 flex items-center gap-2">
               <button
                 type="button"
                 onClick={() =>
@@ -264,7 +290,7 @@ export default function SignAvatarPage() {
                   )
                 }
                 aria-label={`Change camera framing (current: ${cameraPreset})`}
-                className="btn-3d btn-3d-surface !min-h-[42px] h-10 w-10 p-0"
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#383B43] text-white hover:bg-[#4A4E59] transition-colors cursor-pointer"
               >
                 <ZoomIn className="h-4 w-4" />
               </button>
@@ -272,7 +298,7 @@ export default function SignAvatarPage() {
                 type="button"
                 onClick={() => setIsFullScreen((v) => !v)}
                 aria-label={isFullScreen ? 'Exit full-screen avatar' : 'Open full-screen avatar'}
-                className="btn-3d btn-3d-primary !min-h-[42px] h-10 w-10 p-0"
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#24B32B] text-white hover:bg-[#168C24] transition-colors cursor-pointer"
               >
                 {isFullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
               </button>
@@ -280,7 +306,7 @@ export default function SignAvatarPage() {
           </div>
 
           {/* Complete Playback Controls Bar */}
-          <div className="border-t border-[#F7F4F7]/10 bg-[#151419] p-4 space-y-3">
+          <div className="border-t border-white/10 bg-[#292B31] p-4 sm:p-5 space-y-3.5 text-white">
             <div className="flex flex-wrap items-center gap-1.5">
               {sequence.items.map((item, idx) => {
                 const isCurrent = idx === activeIndex;
@@ -289,10 +315,10 @@ export default function SignAvatarPage() {
                     key={`${item.id}-${idx}`}
                     type="button"
                     onClick={() => jumpToSignIndex(idx)}
-                    className={`rounded-lg px-2.5 py-1 font-mono text-xs font-bold transition-colors ${
+                    className={`rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-colors cursor-pointer ${
                       isCurrent
-                        ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                        : 'bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                        ? 'bg-[#24B32B] text-white'
+                        : 'bg-[#383B43] text-white/75 hover:bg-[#4A4E59] hover:text-white'
                     }`}
                   >
                     {item.gloss}
@@ -308,7 +334,7 @@ export default function SignAvatarPage() {
                   onClick={() => jumpToSignIndex(activeIndex - 1)}
                   disabled={activeIndex <= 0}
                   aria-label="Previous sign"
-                  className="btn-3d btn-3d-surface !min-h-[42px] h-10 w-10 p-0 disabled:opacity-35"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <SkipBack className="h-4 w-4" />
                 </button>
@@ -317,7 +343,7 @@ export default function SignAvatarPage() {
                   <button
                     type="button"
                     onClick={() => setStatus('paused')}
-                    className="btn-3d btn-3d-surface !min-h-[42px] px-4 text-xs"
+                    className="btn-ac btn-ac-dark-outline btn-ac-sm px-4 text-xs"
                   >
                     <Pause className="h-4 w-4" />
                     <span>Pause</span>
@@ -332,7 +358,7 @@ export default function SignAvatarPage() {
                       }
                       setStatus('playing');
                     }}
-                    className="btn-3d btn-3d-primary !min-h-[42px] px-4 text-xs"
+                    className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
                   >
                     <Play className="h-4 w-4" />
                     <span>{status === 'paused' ? 'Resume' : 'Play'}</span>
@@ -344,7 +370,7 @@ export default function SignAvatarPage() {
                   onClick={() => jumpToSignIndex(activeIndex + 1)}
                   disabled={activeIndex >= sequence.items.length - 1}
                   aria-label="Next sign"
-                  className="btn-3d btn-3d-surface !min-h-[42px] h-10 w-10 p-0 disabled:opacity-35"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <SkipForward className="h-4 w-4" />
                 </button>
@@ -357,7 +383,7 @@ export default function SignAvatarPage() {
                     setStatus('playing');
                   }}
                   aria-label="Replay sequence"
-                  className="btn-3d btn-3d-surface !min-h-[42px] h-10 w-10 p-0"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <RotateCcw className="h-4 w-4" />
                 </button>
@@ -370,16 +396,32 @@ export default function SignAvatarPage() {
                     setActiveIndex(0);
                   }}
                   aria-label="Stop signing"
-                  className="btn-3d btn-3d-surface !min-h-[42px] h-10 w-10 p-0"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm h-10 w-10 p-0"
                 >
                   <Square className="h-4 w-4" />
                 </button>
+
+                {sequence.originalText && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void speech.speak(sequence.originalText, {
+                        id: 'avatar-studio-speak',
+                        language: settings.speechLanguage,
+                      })
+                    }
+                    className="btn-ac btn-ac-dark-outline btn-ac-sm px-3 text-xs"
+                  >
+                    <Volume2 className="h-3.5 w-3.5 text-[#24B32B]" />
+                    <span>Speak</span>
+                  </button>
+                )}
               </div>
 
               <div
                 role="group"
                 aria-label="Avatar signing speed"
-                className="flex items-center gap-1 rounded-xl border border-[#F7F4F7]/10 bg-[#201D24] p-1"
+                className="flex items-center gap-1 rounded-xl bg-[#383B43] p-1"
               >
                 {SPEED_OPTIONS.map((opt) => (
                   <button
@@ -387,10 +429,8 @@ export default function SignAvatarPage() {
                     type="button"
                     onClick={() => setSpeed(opt)}
                     aria-pressed={speed === opt}
-                    className={`rounded-lg px-2 py-1 font-mono text-xs font-bold transition-colors ${
-                      speed === opt
-                        ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                        : 'text-[#A6A1AA] hover:text-[#F7F4F7]'
+                    className={`rounded-lg px-2 py-1 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                      speed === opt ? 'bg-[#24B32B] text-white' : 'text-white/75 hover:text-white'
                     }`}
                   >
                     {opt}x
@@ -415,40 +455,42 @@ export default function SignAvatarPage() {
                   );
                   if (idx >= 0) setActiveIndex(idx);
                 }}
-                className="flex-1 accent-[#FF2D75]"
+                className="flex-1 accent-[#24B32B]"
               />
-              <span className="font-mono text-xs tabular-nums text-[#A6A1AA]">
+              <span className="font-mono text-xs tabular-nums text-white/75">
                 {playbackTime.toFixed(1)}s / {sequence.totalDuration.toFixed(1)}s
               </span>
             </div>
 
             {semanticSummary && (
-              <p className="text-xs text-[#F7F4F7]/90">
-                <strong className="text-[#FF4D9D]">Meaning:</strong> {semanticSummary}
+              <p className="text-xs text-white/90">
+                <strong className="text-[#24B32B]">Meaning:</strong> {semanticSummary}
               </p>
             )}
             {sequence.grammarNote && (
-              <p className="text-xs text-[#A6A1AA]">
-                <strong className="text-[#F7F4F7]">{signLanguage} Grammar:</strong> {sequence.grammarNote}
+              <p className="text-xs text-white/75">
+                <strong className="text-white">{signLanguage} Grammar:</strong> {sequence.grammarNote}
               </p>
             )}
             {(unsupportedConcepts.length > 0 || sequence.unmappedTokens.length > 0) && (
-              <p className="rounded-lg border border-[#D946EF]/35 bg-[#D946EF]/10 px-3 py-2 text-xs text-[#F7F4F7]">
-                <strong className="text-[#D946EF]">Honest coverage note:</strong>{' '}
+              <p className="rounded-xl bg-[#383B43] px-3.5 py-2 text-xs text-white/85">
+                <strong className="text-[#24B32B]">Honest coverage note:</strong>{' '}
                 {Array.from(new Set([...unsupportedConcepts, ...sequence.unmappedTokens])).join(', ')} — not in the verified 3D sign dictionary (never fabricated).
               </p>
             )}
           </div>
         </section>
 
-        {/* Right: Free-Form Speech/Text Translator + Verified Phrase Launcher */}
-        <aside className="space-y-4">
-          <div className="liquid-surface rounded-2xl p-5 space-y-3">
-            <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
+        {/* Right: Free-Form Speech/Text Translator + Quick Starters */}
+        <aside className="space-y-5">
+          <SpeechStatusBar fallbackText={sequence.originalText} />
+
+          <div className="ac-card p-5 space-y-3.5">
+            <h2 className="font-display text-lg font-bold text-[#24262B]">
               Translate Any Speech or Text to {signLanguage}
             </h2>
-            <p className="text-xs leading-relaxed text-[#A6A1AA]">
-              Free-form pipeline: Any Sentence → Gemini Semantic Understanding → {signLanguage} Grammar → Verified 3D Skeletal Gestures & Fingerspelling.
+            <p className="text-xs leading-relaxed text-[#777D87]">
+              Type or speak any sentence in English, Hindi, or Hinglish to animate verified {signLanguage} gestures and fingerspelling.
             </p>
 
             <form
@@ -456,7 +498,7 @@ export default function SignAvatarPage() {
                 e.preventDefault();
                 void handleTranslate(inputText);
               }}
-              className="space-y-2.5"
+              className="space-y-3"
             >
               <label htmlFor="avatar-studio-input" className="sr-only">
                 Enter any sentence to sign on the 3D avatar
@@ -467,11 +509,11 @@ export default function SignAvatarPage() {
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder={`Speak or type any sentence in English, Hindi, or Hinglish to sign in ${signLanguage}...`}
-                className="w-full rounded-xl border border-[#F7F4F7]/15 bg-[#201D24] p-3 text-sm text-[#F7F4F7] placeholder:text-[#A6A1AA]/75 focus:border-[#FF2D75] focus:outline-none"
+                className="w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5 text-sm text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:outline-none transition-colors"
               />
 
               {errorMsg && (
-                <p role="alert" className="rounded-xl border border-[#FF2D75]/40 bg-[#FF2D75]/12 px-3 py-2 text-xs font-medium text-[#F7F4F7]">
+                <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-medium text-red-800">
                   {errorMsg}
                 </p>
               )}
@@ -481,18 +523,18 @@ export default function SignAvatarPage() {
                   type="button"
                   onClick={handleToggleMic}
                   disabled={!isSpeechRecognitionSupported() || isTranslating}
-                  className={`btn-3d flex-1 px-4 text-sm disabled:opacity-45 ${
-                    isListening ? 'btn-3d-secondary' : 'btn-3d-surface'
+                  className={`btn-ac flex-1 px-4 text-sm ${
+                    isListening ? 'btn-ac-primary' : 'btn-ac-secondary'
                   }`}
                 >
-                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#168C24]" />}
                   <span>{isListening ? 'Listening...' : 'Speak'}</span>
                 </button>
 
                 <button
                   type="submit"
                   disabled={!inputText.trim() || isTranslating}
-                  className="btn-3d btn-3d-primary flex-1 px-4 text-sm disabled:opacity-45"
+                  className="btn-ac btn-ac-primary flex-1 px-4 text-sm"
                 >
                   <Send className="h-4 w-4" />
                   <span>{isTranslating ? 'Translating...' : 'Sign Sentence'}</span>
@@ -501,12 +543,12 @@ export default function SignAvatarPage() {
             </form>
           </div>
 
-          <div className="liquid-surface rounded-2xl p-5">
-            <h3 className="font-display text-sm font-bold text-[#F7F4F7] mb-3">
-              Instant Verified {signLanguage} Starter Phrases
+          <div className="ac-card p-5">
+            <h3 className="font-display text-sm font-bold text-[#24262B] mb-3">
+              Quick Sign Starters
             </h3>
-            <div className="grid grid-cols-2 gap-2 max-h-[290px] overflow-y-auto pr-1">
-              {CURATED_SIGN_PHRASES.map((phrase) => (
+            <div className="grid grid-cols-2 gap-2">
+              {CURATED_SIGN_PHRASES.slice(0, 8).map((phrase) => (
                 <button
                   key={phrase.id}
                   type="button"
@@ -520,12 +562,17 @@ export default function SignAvatarPage() {
                     setSequence(compiled);
                     setSemanticSummary('');
                     setUnsupportedConcepts([]);
+                    setActivePhraseId(phrase.id);
                     setPlaybackTime(0);
                     setActiveIndex(0);
                     setStatus('playing');
                     setErrorMsg(null);
                   }}
-                  className="btn-3d btn-3d-surface !min-h-[44px] !justify-start px-3 py-2 text-left text-xs"
+                  className={`rounded-xl border px-3.5 py-2.5 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                    activePhraseId === phrase.id
+                      ? 'border-[#24B32B] bg-[#E8F6E8] text-[#168C24]'
+                      : 'border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B] hover:bg-[#E8F6E8]'
+                  }`}
                 >
                   {phrase.label}
                 </button>
@@ -534,6 +581,14 @@ export default function SignAvatarPage() {
           </div>
         </aside>
       </div>
+
+      {/* Full Searchable 10-Category Verified ISL Library */}
+      <ISLPhraseLibrary
+        signLanguage={signLanguage}
+        activePhraseId={activePhraseId}
+        onSelectPhrase={handleSelectISLPhrase}
+        compact
+      />
     </div>
   );
 }

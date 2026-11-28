@@ -6,7 +6,6 @@ import {
   BookmarkPlus,
   Bot,
   Hand,
-  Info,
   Maximize2,
   Mic,
   MicOff,
@@ -21,7 +20,11 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react';
+import ISLPhraseLibrary from '../../components/ISLPhraseLibrary';
+import SpeechStatusBar from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
+import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
+import type { ISLPhraseEntry } from '../../sign/islPhraseLibrary';
 import { sendUniversalChat } from '../../services/api';
 import {
   consumeQueuedSignText,
@@ -30,9 +33,7 @@ import {
 import {
   isSpeechRecognitionSupported,
   mapSpokenLanguageToBcp47,
-  speakAloud,
   startSpeechRecognition,
-  stopSpeaking,
   type SpeechSessionHandle,
 } from '../../services/speechService';
 import { compileSignSequence } from '../../sign/signEngine';
@@ -60,10 +61,7 @@ const DEFAULT_DEAF_REPLIES = [
   'Please speak slowly so captions stay clear.',
 ];
 
-const SIGN_LANGUAGE_META: Record<
-  SignLanguageCode,
-  { name: string; grammar: string }
-> = {
+const SIGN_LANGUAGE_META: Record<SignLanguageCode, { name: string; grammar: string }> = {
   ISL: {
     name: 'Indian Sign Language (ISL)',
     grammar: 'Subject-Object-Verb (SOV) order placing verbs and WH-question markers at sentence end.',
@@ -94,6 +92,7 @@ function loadSavedReplies(): string[] {
 
 export default function SignCommunicationPage() {
   const { settings, updateSettings } = useSettings();
+  const speech = useSpeechSynthesis();
 
   // Free-Form Unrestricted Text / Speech -> Sign State
   const [freeFormInput, setFreeFormInput] = useState('');
@@ -137,7 +136,6 @@ export default function SignCommunicationPage() {
   // Quick Reply Panel State
   const [savedReplies, setSavedReplies] = useState<string[]>(loadSavedReplies);
   const [customReply, setCustomReply] = useState('');
-  const [lastSpokenReply, setLastSpokenReply] = useState<string | null>(null);
 
   const captionSessionRef = useRef<SpeechSessionHandle | null>(null);
   const sentenceSessionRef = useRef<SpeechSessionHandle | null>(null);
@@ -156,13 +154,9 @@ export default function SignCommunicationPage() {
       captionSessionRef.current?.abort();
       sentenceSessionRef.current?.abort();
       translateAbortRef.current?.abort();
-      stopSpeaking();
     };
   }, []);
 
-  /**
-   * Free-Form Unrestricted Text / Speech -> Semantic Understanding -> Sign Grammar -> Verified 3D Avatar
-   */
   const handleTranslateAnySentence = useCallback(
     async (rawSentence: string, overrideLang?: SignLanguageCode) => {
       const clean = rawSentence.trim();
@@ -201,7 +195,6 @@ export default function SignCommunicationPage() {
     [settings.signLanguage]
   );
 
-  // Consume text queued by Universal AI Chatbot's "Show in Sign Language" button
   useEffect(() => {
     const queued = consumeQueuedSignText();
     if (queued) {
@@ -230,7 +223,26 @@ export default function SignCommunicationPage() {
     [settings.signLanguage]
   );
 
-  // Step Previous / Next sign inside current sequence
+  const playISLPhrase = useCallback(
+    (phrase: ISLPhraseEntry) => {
+      setActivePhraseId(phrase.id);
+      setSignError(null);
+      setUnsupportedConcepts([]);
+      setFallbackNotice(null);
+      setSemanticSummary(`${phrase.english} (${phrase.hindi})`);
+      const compiled = compileSignSequence(
+        phrase.glossIdsByLang[settings.signLanguage],
+        phrase.english,
+        settings.signLanguage,
+        phrase.explanationByLang[settings.signLanguage]
+      );
+      setSequence(compiled);
+      setPlaybackTime(0);
+      setPlaybackStatus('playing');
+    },
+    [settings.signLanguage]
+  );
+
   const activeSignIndex = sequence.items.findIndex(
     (it) => playbackTime >= it.startTime && playbackTime < it.endTime
   );
@@ -289,7 +301,6 @@ export default function SignCommunicationPage() {
       });
       const botMsg = { id: `sa-${Date.now()}`, role: 'assistant' as const, content: res.reply };
       setSignChatMessages((prev) => [...prev, botMsg]);
-      // Automatically convert the AI reply into sign language on the 3D avatar!
       await handleTranslateAnySentence(res.reply);
     } catch (err) {
       setSignChatError(err instanceof Error ? err.message : 'Sign AI Chat could not respond.');
@@ -342,15 +353,12 @@ export default function SignCommunicationPage() {
     }
   };
 
-  const handleSpeakReply = (text: string) => {
+  const handleSpeakReply = (text: string, id?: string) => {
     const clean = text.trim();
     if (!clean) return;
-    setLastSpokenReply(clean);
-    speakAloud(clean, {
-      lang: settings.speechLanguage,
-      rate: settings.speechRate,
-      volume: settings.speechVolume,
-      voiceURI: settings.voiceURI,
+    void speech.speak(clean, {
+      id: id ?? `sign-reply-${clean.slice(0, 12)}`,
+      language: settings.speechLanguage,
     });
   };
 
@@ -360,28 +368,54 @@ export default function SignCommunicationPage() {
     if (!savedReplies.includes(clean)) {
       setSavedReplies((prev) => [clean, ...prev]);
     }
-    handleSpeakReply(clean);
+    handleSpeakReply(clean, 'sign-custom-reply');
     setCustomReply('');
   };
 
   return (
     <div className="space-y-6">
-      {/* Header + Language Selector + Two-Way Bridge */}
+      {/* Header + Avatar Gender + Sign Language Selector */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-xs font-semibold text-[#FF4D9D]">
-            Universal Free-Form Sign Communication · {settings.signLanguage}
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
+            Sign Communication · {settings.signLanguage}
           </p>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold text-[#F7F4F7]">
-            Any Sentence to Sign Language & AI Bridge
+          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
+            Text & Speech to 3D Sign Language
           </h1>
+          <p className="mt-1 text-sm text-[#777D87]">
+            Type or speak any sentence to animate it on the 3D sign avatar, or tap Quick Reply to speak aloud.
+          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="3D avatar gender"
+            className="flex items-center gap-1 rounded-xl border border-[#E2E8EC] bg-white p-1"
+          >
+            {(['female', 'male'] as const).map((app) => {
+              const active = settings.avatarAppearance === app;
+              return (
+                <button
+                  key={app}
+                  type="button"
+                  onClick={() => updateSettings({ avatarAppearance: app })}
+                  aria-pressed={active}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition-colors cursor-pointer ${
+                    active ? 'bg-[#24B32B] text-white' : 'text-[#777D87] hover:text-[#24262B]'
+                  }`}
+                >
+                  {app}
+                </button>
+              );
+            })}
+          </div>
+
           <div
             role="group"
             aria-label="Select sign language"
-            className="flex items-center gap-1 rounded-xl border border-[#F7F4F7]/12 bg-[#151419] p-1"
+            className="flex items-center gap-1 rounded-xl border border-[#E2E8EC] bg-white p-1"
           >
             {(['ISL', 'ASL', 'BSL'] as SignLanguageCode[]).map((code) => {
               const active = settings.signLanguage === code;
@@ -391,10 +425,8 @@ export default function SignCommunicationPage() {
                   type="button"
                   onClick={() => updateSettings({ signLanguage: code })}
                   aria-pressed={active}
-                  className={`rounded-lg px-3.5 py-2 text-xs font-bold transition-colors ${
-                    active
-                      ? 'bg-[#FF2D75] text-white'
-                      : 'text-[#A6A1AA] hover:text-[#F7F4F7]'
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    active ? 'bg-[#24B32B] text-white' : 'text-[#777D87] hover:text-[#24262B]'
                   }`}
                 >
                   {code}
@@ -403,27 +435,24 @@ export default function SignCommunicationPage() {
             })}
           </div>
 
-          <Link
-            to="/two-way"
-            className="btn-3d btn-3d-secondary btn-3d-sm px-4 text-xs"
-          >
+          <Link to="/two-way" className="btn-ac btn-ac-secondary btn-ac-sm px-4 text-xs">
             <span>Two-Way Camera Bridge</span>
-            <ArrowRight className="h-4 w-4 text-[#FF4D9D]" aria-hidden="true" />
+            <ArrowRight className="h-4 w-4 text-[#168C24]" aria-hidden="true" />
           </Link>
         </div>
       </div>
 
       {/* Top Split: Free-Form Text/Speech-to-Sign + Articulated 3D Avatar */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1.08fr_1.05fr] gap-5 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[1.08fr_1.05fr] gap-6 items-start">
         {/* Left: Unrestricted Free-Form Sign Translator + Embedded Sign AI Chatbot */}
-        <div className="space-y-5">
-          <section className="liquid-surface rounded-2xl p-5 space-y-4">
+        <div className="space-y-6">
+          <section className="ac-card p-6 space-y-4">
             <div>
-              <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
+              <h2 className="font-display text-lg font-bold text-[#24262B]">
                 Free-Form Text or Speech to {settings.signLanguage}
               </h2>
-              <p className="mt-0.5 text-xs text-[#A6A1AA]">
-                Type, paste, or speak ANY sentence in English, Hindi, or Hinglish. Gemini translates its complete meaning into authentic {settings.signLanguage} grammar using verified gestures.
+              <p className="mt-1 text-xs text-[#777D87] leading-relaxed">
+                Type, paste, or speak any sentence in English, Hindi, or Hinglish to translate into authentic {settings.signLanguage} grammar.
               </p>
             </div>
 
@@ -442,19 +471,21 @@ export default function SignCommunicationPage() {
                 rows={3}
                 value={freeFormInput}
                 onChange={(e) => setFreeFormInput(e.target.value)}
-                placeholder='Example: "Kal mujhe hospital jaana hai, kya tum mere saath chal sakte ho?" or "Where is the nearest railway station?"'
-                className="w-full rounded-xl border border-[#F7F4F7]/15 bg-[#09090B] p-3.5 text-sm text-[#F7F4F7] placeholder:text-[#A6A1AA] focus:border-[#FF2D75] focus:outline-none"
+                placeholder='Example: "Kal mujhe hospital jaana hai" or "Where is the nearest railway station?"'
+                className="w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5 text-sm text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:ring-2 focus:ring-[#24B32B]/20 focus:outline-none transition-colors"
               />
 
               <div className="flex flex-wrap gap-2.5">
                 <button
                   type="submit"
                   disabled={!freeFormInput.trim() || isTranslatingSign}
-                  className="btn-3d btn-3d-primary flex-1 px-5 text-sm"
+                  className="btn-ac btn-ac-primary flex-1 px-5 text-sm"
                 >
                   <Hand className="h-4 w-4" aria-hidden="true" />
                   <span>
-                    {isTranslatingSign ? `Translating to ${settings.signLanguage}...` : `Translate & Sign (${settings.signLanguage})`}
+                    {isTranslatingSign
+                      ? `Translating to ${settings.signLanguage}...`
+                      : `Translate & Sign (${settings.signLanguage})`}
                   </span>
                 </button>
 
@@ -462,18 +493,28 @@ export default function SignCommunicationPage() {
                   type="button"
                   onClick={handleToggleSentenceSpeech}
                   disabled={!isSpeechRecognitionSupported() || isTranslatingSign}
-                  className={`btn-3d px-4 text-sm ${
-                    isListeningSentence ? 'btn-3d-primary' : 'btn-3d-secondary'
+                  className={`btn-ac px-4 text-sm ${
+                    isListeningSentence ? 'btn-ac-primary' : 'btn-ac-secondary'
                   }`}
                 >
-                  {isListeningSentence ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#FF4D9D]" />}
+                  {isListeningSentence ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#168C24]" />}
                   <span>{isListeningSentence ? 'Stop Mic' : 'Speak'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!freeFormInput.trim()}
+                  onClick={() => handleSpeakReply(freeFormInput, 'sign-input-tts')}
+                  className="btn-ac btn-ac-surface px-4 text-sm"
+                >
+                  <Volume2 className="h-4 w-4 text-[#168C24]" />
+                  <span>Listen</span>
                 </button>
               </div>
             </form>
 
-            {/* Open-Ended Natural Example Prompts (examples only, not a restriction) */}
-            <div className="flex flex-wrap gap-1.5">
+            {/* Open-Ended Natural Example Prompts */}
+            <div className="flex flex-wrap gap-2">
               {[
                 'Kal mujhe hospital jaana hai, kya tum mere saath chal sakte ho?',
                 'Hello, how are you? My name is Rahul.',
@@ -486,7 +527,7 @@ export default function SignCommunicationPage() {
                     setFreeFormInput(ex);
                     void handleTranslateAnySentence(ex);
                   }}
-                  className="rounded-lg border border-[#F7F4F7]/10 bg-[#201D24] px-2.5 py-1.5 text-xs text-[#A6A1AA] hover:border-[#FF4D9D]/50 hover:text-[#F7F4F7] text-left"
+                  className="rounded-lg border border-[#E2E8EC] bg-[#F2F8FC] px-3 py-1.5 text-xs text-[#24262B] hover:border-[#24B32B] hover:bg-[#E8F6E8] hover:text-[#168C24] text-left transition-colors cursor-pointer"
                 >
                   “{ex}”
                 </button>
@@ -494,68 +535,78 @@ export default function SignCommunicationPage() {
             </div>
 
             {signError && (
-              <p role="alert" className="rounded-xl border border-[#FF2D75]/50 bg-[#FF2D75]/15 px-3.5 py-2.5 text-xs font-medium text-[#F7F4F7]">
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
                 {signError}
               </p>
             )}
 
             {fallbackNotice && (
-              <p className="rounded-xl border border-[#D946EF]/40 bg-[#D946EF]/12 px-3.5 py-2 text-xs text-[#F7F4F7]">
+              <p className="rounded-xl border border-[#24B32B]/30 bg-[#E8F6E8] px-3.5 py-2 text-xs text-[#168C24]">
                 {fallbackNotice}
               </p>
             )}
 
             {unsupportedConcepts.length > 0 && (
-              <div className="rounded-xl border border-[#D946EF]/40 bg-[#D946EF]/10 p-3 text-xs text-[#F7F4F7] flex items-start gap-2">
-                <AlertCircle className="h-4 w-4 shrink-0 text-[#D946EF] mt-0.5" aria-hidden="true" />
+              <div className="rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-3.5 text-xs text-[#24262B] flex items-start gap-2.5">
+                <AlertCircle className="h-4 w-4 shrink-0 text-[#168C24] mt-0.5" aria-hidden="true" />
                 <div>
-                  <p className="font-bold">Honest Vocabulary Scope Disclosure</p>
-                  <p className="mt-0.5 text-[#A6A1AA]">
-                    These concepts were fingerspelled or simplified using verified gestures rather than fabricated: <strong className="text-[#F7F4F7]">{unsupportedConcepts.join(', ')}</strong>.
+                  <p className="font-semibold">Honest Vocabulary Scope Disclosure</p>
+                  <p className="mt-0.5 text-[#777D87]">
+                    Fingerspelled or simplified using verified gestures: <strong className="text-[#24262B]">{unsupportedConcepts.join(', ')}</strong>.
                   </p>
                 </div>
               </div>
             )}
           </section>
 
-          {/* Integrated AI Chatbot inside Sign Module (Section 6.2 & 6.8) */}
-          <section className="liquid-panel rounded-2xl p-5 space-y-3.5">
+          {/* Integrated AI Chatbot inside Sign Module */}
+          <section className="ac-card p-6 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Bot className="h-5 w-5 text-[#D946EF]" aria-hidden="true" />
-                <h2 className="font-display text-base font-bold text-[#F7F4F7]">
+              <div className="flex items-center gap-2.5">
+                <Bot className="h-5 w-5 text-[#168C24]" aria-hidden="true" />
+                <h2 className="font-display text-base font-bold text-[#24262B]">
                   AI Chatbot → Automatic Sign Language
                 </h2>
               </div>
-              <Link to="/chat" className="text-xs font-semibold text-[#FF4D9D] hover:underline">
+              <Link to="/chat" className="text-xs font-semibold text-[#168C24] hover:underline">
                 Full AI Chat
               </Link>
             </div>
-            <p className="text-xs text-[#A6A1AA]">
-              Ask any question here — the AI answers in natural text and immediately signs the response on the 3D avatar.
+            <p className="text-xs text-[#777D87]">
+              Ask any question here — the AI replies in text, signs it on the 3D avatar, and can speak it aloud.
             </p>
 
             {signChatMessages.length > 0 && (
-              <div className="space-y-2 max-h-[180px] overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-[200px] overflow-y-auto pr-1">
                 {signChatMessages.map((m) => (
                   <div
                     key={m.id}
                     className={`rounded-xl p-3 text-xs ${
                       m.role === 'user'
-                        ? 'bg-[#FF2D75]/20 border border-[#FF2D75]/40 text-[#F7F4F7]'
-                        : 'bg-[#09090B] border border-[#F7F4F7]/10 text-[#F7F4F7]'
+                        ? 'bg-[#E8F6E8] text-[#24262B] border border-[#24B32B]/25'
+                        : 'bg-[#F2F8FC] text-[#24262B] border border-[#E2E8EC]'
                     }`}
                   >
                     <p className="whitespace-pre-wrap leading-relaxed">{m.content}</p>
                     {m.role === 'assistant' && (
-                      <button
-                        type="button"
-                        onClick={() => void handleTranslateAnySentence(m.content)}
-                        className="mt-2 inline-flex items-center gap-1 font-semibold text-[#FF4D9D] hover:underline"
-                      >
-                        <Hand className="h-3.5 w-3.5" />
-                        <span>Show in Sign Language Again</span>
-                      </button>
+                      <div className="mt-2 flex flex-wrap items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => void handleTranslateAnySentence(m.content)}
+                          className="inline-flex items-center gap-1 font-semibold text-[#168C24] hover:underline cursor-pointer"
+                        >
+                          <Hand className="h-3.5 w-3.5" />
+                          <span>Sign Again</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSpeakReply(m.content, m.id)}
+                          className="inline-flex items-center gap-1 font-semibold text-[#24262B] hover:text-[#168C24] hover:underline cursor-pointer"
+                        >
+                          <Volume2 className="h-3.5 w-3.5 text-[#24B32B]" />
+                          <span>Listen Aloud</span>
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -563,7 +614,7 @@ export default function SignCommunicationPage() {
             )}
 
             {signChatError && (
-              <p role="alert" className="text-xs text-[#FF4D9D]">{signChatError}</p>
+              <p role="alert" className="text-xs font-medium text-red-700">{signChatError}</p>
             )}
 
             <form
@@ -582,34 +633,34 @@ export default function SignCommunicationPage() {
                 value={signChatInput}
                 onChange={(e) => setSignChatInput(e.target.value)}
                 placeholder="Ask anything — reply converts to 3D sign..."
-                className="min-h-[48px] flex-1 rounded-xl border border-[#F7F4F7]/15 bg-[#09090B] px-3.5 text-sm text-[#F7F4F7] placeholder:text-[#A6A1AA] focus:border-[#D946EF] focus:outline-none"
+                className="min-h-[48px] flex-1 rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3.5 text-sm text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:outline-none transition-colors"
               />
               <button
                 type="submit"
                 disabled={!signChatInput.trim() || isSignChatBusy}
-                className="btn-3d btn-3d-secondary px-4 text-xs"
+                className="btn-ac btn-ac-primary px-4 text-xs"
               >
-                <Send className="h-4 w-4 text-[#FF4D9D]" />
+                <Send className="h-4 w-4" />
                 <span>{isSignChatBusy ? '...' : 'Ask & Sign'}</span>
               </button>
             </form>
           </section>
         </div>
 
-        {/* Right: Articulated 3D Avatar with Complete Controls + Full-Screen */}
+        {/* Right: Dark Charcoal 3D Avatar Stage with Complete Controls + Full-Screen */}
         <section
           className={
             isAvatarFullScreen
-              ? 'fixed inset-0 z-50 flex flex-col bg-[#09090B] p-4'
-              : 'liquid-surface overflow-hidden rounded-2xl'
+              ? 'fixed inset-0 z-50 flex flex-col bg-[#292B31] p-4'
+              : 'ac-card overflow-hidden'
           }
         >
-          <div className="border-b border-[#F7F4F7]/10 px-5 py-3.5 flex items-center justify-between gap-2">
+          <div className={`border-b px-5 py-3.5 flex items-center justify-between gap-2 ${isAvatarFullScreen ? 'border-white/10 text-white' : 'border-[#E2E8EC] bg-white text-[#24262B]'}`}>
             <div>
-              <h2 className="font-display text-base font-bold text-[#F7F4F7]">
+              <h2 className="font-display text-base font-bold">
                 {SIGN_LANGUAGE_META[settings.signLanguage].name}
               </h2>
-              <p className="text-xs text-[#A6A1AA]">
+              <p className={`text-xs ${isAvatarFullScreen ? 'text-white/70' : 'text-[#777D87]'}`}>
                 {SIGN_LANGUAGE_META[settings.signLanguage].grammar}
               </p>
             </div>
@@ -617,20 +668,24 @@ export default function SignCommunicationPage() {
               type="button"
               onClick={() => setIsAvatarFullScreen((v) => !v)}
               aria-label={isAvatarFullScreen ? 'Exit full-screen avatar' : 'Full-screen 3D avatar'}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#F7F4F7]/15 bg-[#201D24] text-[#F7F4F7]"
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors cursor-pointer ${
+                isAvatarFullScreen
+                  ? 'bg-[#383B43] text-white hover:bg-[#4A4E59]'
+                  : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
+              }`}
             >
               {isAvatarFullScreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </button>
           </div>
 
           <div
-            className={`relative w-full bg-[#151419] ${
+            className={`relative w-full bg-[#292B31] ${
               isAvatarFullScreen ? 'flex-1' : 'h-[350px] sm:h-[400px]'
             }`}
           >
             <Suspense
               fallback={
-                <div className="flex h-full items-center justify-center text-sm text-[#A6A1AA]">
+                <div className="flex h-full items-center justify-center text-sm text-white/75">
                   Loading 3D sign interpreter...
                 </div>
               }
@@ -649,15 +704,15 @@ export default function SignCommunicationPage() {
             </Suspense>
 
             {sequence.items.length > 0 && (
-              <div className="absolute left-3 top-3 max-w-[85%] rounded-lg border border-[#F7F4F7]/15 bg-[#09090B]/88 px-3 py-1.5 text-xs font-bold text-[#F7F4F7] backdrop-blur-md">
+              <div className="absolute left-3 top-3 max-w-[85%] rounded-lg bg-[#292B31]/90 px-3 py-1.5 text-xs font-semibold text-white border border-white/10">
                 {sequence.items[Math.max(0, activeSignIndex)]?.gloss ?? sequence.items[0].gloss} ·{' '}
                 {sequence.items[Math.max(0, activeSignIndex)]?.label ?? sequence.items[0].label}
               </div>
             )}
           </div>
 
-          {/* Complete 3D Avatar Interaction Controls (Play, Pause, Resume, Replay, Stop, Prev, Next, Speed) */}
-          <div className="p-4 space-y-3 border-t border-[#F7F4F7]/10 bg-[#151419]">
+          {/* Complete 3D Avatar Interaction Controls */}
+          <div className="p-4 space-y-3 bg-[#292B31] text-white border-t border-white/10">
             {/* Gloss Timeline Chips */}
             <div className="flex flex-wrap gap-1.5">
               {sequence.items.map((item, idx) => {
@@ -667,10 +722,10 @@ export default function SignCommunicationPage() {
                     key={item.id}
                     type="button"
                     onClick={() => jumpToSignIndex(idx)}
-                    className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                    className={`rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
                       isCurrent
-                        ? 'bg-[#FF2D75] text-white'
-                        : 'bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                        ? 'bg-[#24B32B] text-white'
+                        : 'bg-[#383B43] text-white/75 hover:bg-[#4A4E59] hover:text-white'
                     }`}
                   >
                     {item.gloss}
@@ -685,7 +740,7 @@ export default function SignCommunicationPage() {
                   type="button"
                   onClick={() => jumpToSignIndex(Math.max(0, activeSignIndex - 1))}
                   aria-label="Previous sign"
-                  className="btn-3d btn-3d-surface btn-3d-sm px-2.5"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm px-2.5"
                 >
                   <SkipBack className="h-4 w-4" />
                 </button>
@@ -694,7 +749,7 @@ export default function SignCommunicationPage() {
                   <button
                     type="button"
                     onClick={() => setPlaybackStatus('paused')}
-                    className="btn-3d btn-3d-primary btn-3d-sm px-4 text-xs"
+                    className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
                   >
                     <Pause className="h-4 w-4" />
                     <span>Pause</span>
@@ -706,7 +761,7 @@ export default function SignCommunicationPage() {
                       if (playbackStatus === 'completed') setPlaybackTime(0);
                       setPlaybackStatus('playing');
                     }}
-                    className="btn-3d btn-3d-primary btn-3d-sm px-4 text-xs"
+                    className="btn-ac btn-ac-primary btn-ac-sm px-4 text-xs"
                   >
                     <Play className="h-4 w-4" />
                     <span>{playbackStatus === 'paused' ? 'Resume' : 'Play'}</span>
@@ -717,7 +772,7 @@ export default function SignCommunicationPage() {
                   type="button"
                   onClick={() => jumpToSignIndex(activeSignIndex + 1)}
                   aria-label="Next sign"
-                  className="btn-3d btn-3d-surface btn-3d-sm px-2.5"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm px-2.5"
                 >
                   <SkipForward className="h-4 w-4" />
                 </button>
@@ -729,7 +784,7 @@ export default function SignCommunicationPage() {
                     setPlaybackStatus('playing');
                   }}
                   aria-label="Replay sequence"
-                  className="btn-3d btn-3d-surface btn-3d-sm px-2.5"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm px-2.5"
                 >
                   <RotateCcw className="h-4 w-4" />
                 </button>
@@ -741,20 +796,20 @@ export default function SignCommunicationPage() {
                     setPlaybackTime(0);
                   }}
                   aria-label="Stop sequence"
-                  className="btn-3d btn-3d-surface btn-3d-sm px-2.5"
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm px-2.5"
                 >
                   <Square className="h-3.5 w-3.5" />
                 </button>
               </div>
 
-              <div className="flex items-center gap-1 rounded-lg border border-[#F7F4F7]/10 bg-[#09090B] p-0.5">
+              <div className="flex items-center gap-1 rounded-lg bg-[#383B43] p-0.5">
                 {SPEEDS.map((s) => (
                   <button
                     key={s}
                     type="button"
                     onClick={() => setSpeed(s)}
-                    className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold ${
-                      speed === s ? 'bg-[#FF2D75] text-white' : 'text-[#A6A1AA] hover:text-[#F7F4F7]'
+                    className={`rounded-md px-2 py-1 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                      speed === s ? 'bg-[#24B32B] text-white' : 'text-white/75 hover:text-white'
                     }`}
                   >
                     {s}x
@@ -763,25 +818,37 @@ export default function SignCommunicationPage() {
               </div>
             </div>
 
-            <div className="text-xs text-[#A6A1AA] space-y-1">
-              {semanticSummary && (
-                <p className="text-[#F7F4F7] font-medium">Meaning: {semanticSummary}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/75">
+              <div className="space-y-0.5 min-w-0">
+                {semanticSummary && (
+                  <p className="text-white font-semibold">Meaning: {semanticSummary}</p>
+                )}
+                <p>{sequence.grammarNote}</p>
+              </div>
+              {sequence.originalText && (
+                <button
+                  type="button"
+                  onClick={() => handleSpeakReply(sequence.originalText, 'sign-seq-tts')}
+                  className="btn-ac btn-ac-dark-outline btn-ac-sm px-3 text-xs shrink-0"
+                >
+                  <Volume2 className="h-3.5 w-3.5 text-[#24B32B]" />
+                  <span>Speak Text</span>
+                </button>
               )}
-              <p>{sequence.grammarNote}</p>
             </div>
           </div>
         </section>
       </div>
 
       {/* Live Speech-to-Text Captions */}
-      <section className="liquid-surface rounded-2xl p-5 space-y-4">
+      <section className="ac-card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
+            <h2 className="font-display text-lg font-bold text-[#24262B]">
               Live Speech-to-Text Captions
             </h2>
-            <p className="text-xs text-[#A6A1AA]">
-              Spoken sentences appear instantly as high-contrast captions and automatically trigger the 3D sign interpreter above.
+            <p className="text-xs text-[#777D87]">
+              Spoken sentences appear instantly as clear captions and trigger the 3D sign interpreter above.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
@@ -797,10 +864,10 @@ export default function SignCommunicationPage() {
                 type="button"
                 onClick={() => setCaptionLang(item.code)}
                 aria-pressed={captionLang === item.code}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                   captionLang === item.code
-                    ? 'bg-[#FF2D75] text-white'
-                    : 'bg-[#201D24] text-[#A6A1AA] border border-[#F7F4F7]/10'
+                    ? 'bg-[#24B32B] text-white'
+                    : 'border border-[#E2E8EC] bg-[#F2F8FC] text-[#24262B] hover:border-[#24B32B]'
                 }`}
               >
                 {item.label}
@@ -811,27 +878,27 @@ export default function SignCommunicationPage() {
               type="button"
               onClick={handleToggleCaptions}
               disabled={!isSpeechRecognitionSupported()}
-              className={`btn-3d btn-3d-sm px-4 text-xs ${
-                isListeningCaptions ? 'btn-3d-primary' : 'btn-3d-secondary'
+              className={`btn-ac btn-ac-sm px-4 text-xs ${
+                isListeningCaptions ? 'btn-ac-primary' : 'btn-ac-secondary'
               }`}
             >
-              {isListeningCaptions ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#FF4D9D]" />}
+              {isListeningCaptions ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4 text-[#168C24]" />}
               <span>{isListeningCaptions ? 'Stop Captions' : 'Start Live Captions'}</span>
             </button>
           </div>
         </div>
 
         {micError && (
-          <p role="alert" className="rounded-xl bg-[#FF2D75]/15 px-3.5 py-2 text-xs text-[#F7F4F7]">
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-800">
             {micError}
           </p>
         )}
 
         <div
           aria-live="polite"
-          className="min-h-[100px] rounded-xl border border-[#F7F4F7]/12 bg-[#09090B] p-5 text-[#F7F4F7]"
+          className="min-h-[100px] rounded-xl border border-[#E2E8EC] bg-[#292B31] p-5 text-white"
         >
-          <p className="font-mono text-[11px] text-[#FF4D9D] mb-1.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#24B32B] mb-1.5">
             {isListeningCaptions ? 'Live Transcript Active' : 'Caption Display'}
           </p>
           <p className="font-display text-xl sm:text-2xl font-bold leading-snug">
@@ -844,13 +911,13 @@ export default function SignCommunicationPage() {
         {captionHistory.length > 0 && (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#A6A1AA]">
+              <span className="text-xs font-semibold text-[#777D87]">
                 Recent Captions ({captionHistory.length})
               </span>
               <button
                 type="button"
                 onClick={() => setCaptionHistory([])}
-                className="text-xs font-semibold text-[#A6A1AA] hover:text-[#FF4D9D]"
+                className="text-xs font-semibold text-[#777D87] hover:text-[#168C24] cursor-pointer"
               >
                 Clear
               </button>
@@ -859,10 +926,20 @@ export default function SignCommunicationPage() {
               {captionHistory.map((item) => (
                 <li
                   key={item.id}
-                  className="rounded-xl border border-[#F7F4F7]/8 bg-[#09090B]/70 px-3.5 py-2.5 text-xs"
+                  className="flex items-start justify-between gap-2 rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3.5 py-2.5 text-xs"
                 >
-                  <span className="font-mono text-[10px] text-[#A6A1AA]">{item.timestamp}</span>
-                  <p className="mt-0.5 text-sm text-[#F7F4F7]">{item.text}</p>
+                  <div>
+                    <span className="font-mono text-[10px] text-[#777D87]">{item.timestamp}</span>
+                    <p className="mt-0.5 text-sm text-[#24262B]">{item.text}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSpeakReply(item.text, item.id)}
+                    aria-label="Speak caption aloud"
+                    className="p-1.5 text-[#168C24] hover:bg-[#E8F6E8] rounded-lg cursor-pointer"
+                  >
+                    <Volume2 className="h-4 w-4" />
+                  </button>
                 </li>
               ))}
             </ul>
@@ -870,104 +947,65 @@ export default function SignCommunicationPage() {
         )}
       </section>
 
-      {/* Instant Verified Starter Library (Optional Fast-Access Grid, NOT a restriction) */}
-      <section className="liquid-panel rounded-2xl p-5 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
-              Instant Offline Verified Phrases ({CURATED_SIGN_PHRASES.length})
-            </h2>
-            <p className="text-xs text-[#A6A1AA]">
-              Works offline without AI latency; for any custom sentence, use the Free-Form translator above.
-            </p>
-          </div>
-          <p className="flex items-center gap-1.5 text-xs text-[#A6A1AA]">
-            <Info className="h-3.5 w-3.5 text-[#D946EF]" aria-hidden="true" />
-            <span>63 verified skeletal signs + A–Z fingerspelling</span>
+      {/* Expanded 10-Category Searchable Verified ISL Starter Phrases Library */}
+      <ISLPhraseLibrary
+        signLanguage={settings.signLanguage}
+        activePhraseId={activePhraseId}
+        onSelectPhrase={playISLPhrase}
+      />
+
+      {/* Quick Reply Panel (Tap to Speak Aloud) */}
+      <section className="ac-card p-6 space-y-4">
+        <div>
+          <h2 className="font-display text-lg font-bold text-[#24262B]">
+            Quick Reply (Tap to Speak Aloud)
+          </h2>
+          <p className="text-xs text-[#777D87]">
+            Tap any phrase or type a custom reply to speak aloud immediately.
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
-          {CURATED_SIGN_PHRASES.map((phrase) => {
-            const active = activePhraseId === phrase.id;
-            return (
-              <button
-                key={phrase.id}
-                type="button"
-                onClick={() => playCuratedStarter(phrase)}
-                aria-pressed={active}
-                className={`tactile-press flex min-h-[58px] flex-col items-start justify-between rounded-xl border p-3 text-left ${
-                  active
-                    ? 'border-[#FF2D75] bg-[#FF2D75] text-white'
-                    : 'border-[#F7F4F7]/10 bg-[#09090B]/80 text-[#F7F4F7] hover:border-[#FF4D9D]/50'
-                }`}
-              >
-                <span className="font-display text-sm font-bold leading-tight">
-                  {phrase.label}
-                </span>
-                <span className={`mt-1 font-mono text-[10px] ${active ? 'text-white/85' : 'text-[#A6A1AA]'}`}>
-                  {phrase.glossIdsByLang[settings.signLanguage].join(' · ')}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Quick Reply Panel (Tap to Speak Aloud) */}
-      <section className="liquid-panel rounded-2xl p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
-              Quick Reply (Tap to Speak Aloud)
-            </h2>
-            <p className="text-xs text-[#A6A1AA]">
-              Deaf or non-speaking users can tap any phrase or type a custom reply to speak aloud naturally.
-            </p>
-          </div>
-          {lastSpokenReply && (
-            <button
-              type="button"
-              onClick={() => stopSpeaking()}
-              className="btn-3d btn-3d-surface btn-3d-sm px-3.5 text-xs"
-            >
-              Stop Voice
-            </button>
-          )}
-        </div>
+        <SpeechStatusBar />
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          {savedReplies.map((phrase) => (
-            <div
-              key={phrase}
-              className="flex items-center gap-2 rounded-xl border border-[#F7F4F7]/10 bg-[#09090B]/70 p-2"
-            >
-              <button
-                type="button"
-                onClick={() => handleSpeakReply(phrase)}
-                className="flex flex-1 min-h-[44px] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-semibold text-[#F7F4F7] hover:bg-[#201D24]"
+          {savedReplies.map((phrase) => {
+            const active = speech.activeText === phrase && (speech.isSpeaking || speech.isLoadingAudio);
+            return (
+              <div
+                key={phrase}
+                className={`flex items-center gap-2 rounded-xl border p-1.5 transition-colors ${
+                  active
+                    ? 'border-[#24B32B] bg-[#E8F6E8]'
+                    : 'border-[#E2E8EC] bg-[#F2F8FC] hover:border-[#24B32B]'
+                }`}
               >
-                <Volume2 className="h-4 w-4 shrink-0 text-[#FF4D9D]" aria-hidden="true" />
-                <span>{phrase}</span>
-              </button>
-              {!DEFAULT_DEAF_REPLIES.includes(phrase) && (
                 <button
                   type="button"
-                  onClick={() => setSavedReplies((prev) => prev.filter((p) => p !== phrase))}
-                  aria-label={`Remove saved reply ${phrase}`}
-                  className="p-2 text-[#A6A1AA] hover:text-[#FF4D9D]"
+                  onClick={() => handleSpeakReply(phrase)}
+                  className="flex flex-1 min-h-[44px] items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm font-semibold text-[#24262B] cursor-pointer"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Volume2 className="h-4 w-4 shrink-0 text-[#24B32B]" aria-hidden="true" />
+                  <span>{phrase}</span>
                 </button>
-              )}
-            </div>
-          ))}
+                {!DEFAULT_DEAF_REPLIES.includes(phrase) && (
+                  <button
+                    type="button"
+                    onClick={() => setSavedReplies((prev) => prev.filter((p) => p !== phrase))}
+                    aria-label={`Remove saved reply ${phrase}`}
+                    className="p-2 text-[#777D87] hover:text-red-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleSpeakReply(customReply);
+            handleSpeakReply(customReply, 'sign-custom-reply');
           }}
           className="flex flex-col sm:flex-row gap-2"
         >
@@ -980,12 +1018,12 @@ export default function SignCommunicationPage() {
             value={customReply}
             onChange={(e) => setCustomReply(e.target.value)}
             placeholder="Type a custom response to speak aloud..."
-            className="min-h-[48px] flex-1 rounded-xl border border-[#F7F4F7]/15 bg-[#09090B] px-4 text-sm text-[#F7F4F7] placeholder:text-[#A6A1AA]"
+            className="min-h-[48px] flex-1 rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-4 text-sm text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:outline-none transition-colors"
           />
           <button
             type="submit"
             disabled={!customReply.trim()}
-            className="btn-3d btn-3d-primary px-5 text-sm"
+            className="btn-ac btn-ac-primary px-5 text-sm"
           >
             <Volume2 className="h-4 w-4" />
             <span>Speak Now</span>
@@ -994,9 +1032,9 @@ export default function SignCommunicationPage() {
             type="button"
             disabled={!customReply.trim()}
             onClick={handleSaveCustomReply}
-            className="btn-3d btn-3d-surface px-4 text-sm"
+            className="btn-ac btn-ac-secondary px-4 text-sm"
           >
-            <BookmarkPlus className="h-4 w-4 text-[#D946EF]" />
+            <BookmarkPlus className="h-4 w-4 text-[#168C24]" />
             <span>Save & Speak</span>
           </button>
         </form>

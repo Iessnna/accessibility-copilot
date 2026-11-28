@@ -21,7 +21,7 @@ export const DEFAULT_READING_PREFS: ReadingPreferences = {
   letterSpacing: 0.03,
   wordSpacing: 0.1,
   lineHeight: 1.75,
-  theme: 'dark-mode',
+  theme: 'warm-cream',
   readingRuler: false,
   lineFocus: false,
   paragraphFocus: false,

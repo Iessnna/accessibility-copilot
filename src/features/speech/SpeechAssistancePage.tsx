@@ -2,22 +2,18 @@ import { useEffect, useState } from 'react';
 import {
   Check,
   Edit3,
+  Pause,
+  Play,
   Plus,
   RotateCcw,
   Square,
   Trash2,
   Volume2,
 } from 'lucide-react';
+import SpeechStatusBar, { SoundWaveIcon } from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
-import {
-  getAvailableVoices,
-  inspectHindiVoiceSupport,
-  speakAloud,
-  stopSpeaking,
-  subscribeToVoicesChanged,
-} from '../../services/speechService';
+import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
 import type {
-  HindiVoiceDiagnostics,
   SavedSpeechPhrase,
   SpeechBoardCategory,
   SpokenLanguage,
@@ -38,10 +34,10 @@ const DEFAULT_PHRASES: SavedSpeechPhrase[] = [
   { id: 'sp-1', category: 'Basic Needs', text: 'I need help, please.' },
   { id: 'sp-2', category: 'Basic Needs', text: 'Kripya ek minute rukiye, main type kar raha hoon.' },
   { id: 'sp-3', category: 'Basic Needs', text: 'Where is the washroom?' },
-  { id: 'sp-4', category: 'Food & Water', text: 'Mujhe paani chahiye, please.' },
+  { id: 'sp-4', category: 'Food & Water', text: 'मुझे पानी चाहिए, कृपया।' },
   { id: 'sp-5', category: 'Food & Water', text: 'I am hungry.' },
   { id: 'sp-6', category: 'Food & Water', text: 'No more food, thank you.' },
-  { id: 'sp-7', category: 'Medical Assistance', text: 'Meri tabiyat theek nahi lag rahi hai.' },
+  { id: 'sp-7', category: 'Medical Assistance', text: 'मेरी तबीयत ठीक नहीं लग रही है।' },
   { id: 'sp-8', category: 'Medical Assistance', text: 'I need a doctor.' },
   { id: 'sp-9', category: 'Medical Assistance', text: 'I am in pain and need medicine.' },
   { id: 'sp-10', category: 'Emotions', text: 'I am feeling comfortable and calm.' },
@@ -50,7 +46,7 @@ const DEFAULT_PHRASES: SavedSpeechPhrase[] = [
   { id: 'sp-13', category: 'Emergency', text: 'Emergency! Please call someone immediately.' },
   { id: 'sp-14', category: 'Emergency', text: 'Please call an ambulance right now.' },
   { id: 'sp-15', category: 'Emergency', text: 'Please help me contact my family.' },
-  { id: 'sp-16', category: 'Everyday Conversation', text: 'Namaste! Dhanyavaad mere saath dhairy rakhne ke liye.' },
+  { id: 'sp-16', category: 'Everyday Conversation', text: 'नमस्ते! मेरे साथ धैर्य रखने के लिए धन्यवाद।' },
   { id: 'sp-17', category: 'Everyday Conversation', text: 'Yes, I understand.' },
   { id: 'sp-18', category: 'Everyday Conversation', text: 'Could you please repeat that?' },
 ];
@@ -69,6 +65,8 @@ function loadCustomPhrases(): SavedSpeechPhrase[] {
 
 export default function SpeechAssistancePage() {
   const { settings, updateSettings } = useSettings();
+  const speech = useSpeechSynthesis();
+
   const [composerText, setComposerText] = useState('');
   const [lastSpoken, setLastSpoken] = useState('');
   const [activeCategory, setActiveCategory] = useState<SpeechBoardCategory>('Basic Needs');
@@ -79,20 +77,6 @@ export default function SpeechAssistancePage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
 
-  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [hindiDiag, setHindiDiag] = useState<HindiVoiceDiagnostics>(() =>
-    inspectHindiVoiceSupport()
-  );
-
-  useEffect(() => {
-    const loadVoices = () => {
-      setVoices(getAvailableVoices());
-      setHindiDiag(inspectHindiVoiceSupport());
-    };
-    loadVoices();
-    return subscribeToVoicesChanged(loadVoices);
-  }, []);
-
   useEffect(() => {
     try {
       window.localStorage.setItem(CUSTOM_PHRASES_KEY, JSON.stringify(customPhrases));
@@ -101,19 +85,13 @@ export default function SpeechAssistancePage() {
     }
   }, [customPhrases]);
 
-  useEffect(() => {
-    return () => stopSpeaking();
-  }, []);
-
-  const speakNow = (text: string) => {
+  const speakNow = (text: string, id: string = 'speech-composer') => {
     const clean = text.trim();
     if (!clean) return;
     setLastSpoken(clean);
-    speakAloud(clean, {
-      lang: settings.speechLanguage,
-      rate: settings.speechRate,
-      volume: settings.speechVolume,
-      voiceURI: settings.voiceURI,
+    void speech.speak(clean, {
+      language: settings.speechLanguage,
+      id,
     });
   };
 
@@ -154,31 +132,24 @@ export default function SpeechAssistancePage() {
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#FF4D9D]">
-          Speech Assistance · Natural Indian Hindi & English TTS
-        </p>
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#F7F4F7]">
-          Type or Tap to Speak Naturally
+        <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#24262B]">
+          Speech Assistance
         </h1>
+        <p className="mt-1 text-sm text-[#777D87]">
+          Type any message in Hindi, Hinglish, or English or tap a phrase to speak aloud.
+        </p>
       </div>
 
-      {(settings.speechLanguage === 'hindi' || settings.speechLanguage === 'hinglish') &&
-        !hindiDiag.hasHindiVoice && (
-          <div
-            role="status"
-            className="rounded-xl border border-[#D946EF]/35 bg-[#D946EF]/10 px-4 py-3 text-xs leading-relaxed text-[#F7F4F7]"
-          >
-            <strong className="text-[#D946EF]">Voice notice:</strong> {hindiDiag.statusMessage}
-          </div>
-        )}
+      {/* Live Speech Status Bar */}
+      <SpeechStatusBar fallbackText={composerText || lastSpoken} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_0.9fr] gap-5 items-start">
-        {/* Left: Large Text-to-Speech Composer + Visual Quick Board */}
-        <section className="space-y-5">
-          <div className="liquid-surface rounded-2xl p-5 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_0.9fr] gap-6 items-start">
+        {/* Left: Composer + Quick Board */}
+        <section className="space-y-6">
+          <div className="surface-card rounded-2xl p-6 space-y-4">
             <label
               htmlFor="speech-composer"
-              className="block font-display text-base font-bold text-[#F7F4F7]"
+              className="block font-display text-base font-bold text-[#24262B]"
             >
               What would you like to say?
             </label>
@@ -187,35 +158,59 @@ export default function SpeechAssistancePage() {
               rows={3}
               value={composerText}
               onChange={(e) => setComposerText(e.target.value)}
-              placeholder="Type your sentence in English, Hindi, or Hinglish and tap Speak Aloud..."
-              className="w-full rounded-xl border border-[#F7F4F7]/15 bg-[#201D24] p-4 text-lg font-medium text-[#F7F4F7] placeholder:text-[#A6A1AA]/70 focus:border-[#FF2D75] focus:outline-none"
+              placeholder="Type your sentence in Hindi, Hinglish, or English (e.g., नमस्ते, मुझे मदद चाहिए)..."
+              className="w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] p-4 text-lg font-medium text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:outline-none transition-colors"
             />
 
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => speakNow(composerText)}
+                onClick={() => speakNow(composerText, 'speech-composer')}
                 disabled={!composerText.trim()}
-                className="btn-3d btn-3d-primary min-h-[52px] px-6 py-3 text-base disabled:opacity-45"
+                data-testid="speech-speak-btn"
+                className="btn-ac btn-ac-primary min-h-[48px] px-6 text-base"
               >
                 <Volume2 className="h-5 w-5" />
                 <span>Speak Aloud</span>
               </button>
 
+              {speech.isSpeaking && (
+                <button
+                  type="button"
+                  onClick={speech.pause}
+                  className="btn-ac btn-ac-secondary min-h-[48px] px-4 text-sm"
+                >
+                  <Pause className="h-4 w-4" />
+                  <span>Pause</span>
+                </button>
+              )}
+
+              {speech.isPaused && (
+                <button
+                  type="button"
+                  onClick={speech.resume}
+                  className="btn-ac btn-ac-primary min-h-[48px] px-4 text-sm"
+                >
+                  <Play className="h-4 w-4" />
+                  <span>Resume</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                onClick={() => speakNow(lastSpoken || composerText)}
+                onClick={() => speakNow(lastSpoken || composerText, 'speech-repeat')}
                 disabled={!lastSpoken && !composerText.trim()}
-                className="btn-3d btn-3d-surface min-h-[52px] px-4 py-3 text-sm disabled:opacity-40"
+                className="btn-ac btn-ac-surface min-h-[48px] px-4 text-sm"
               >
-                <RotateCcw className="h-4 w-4" />
+                <RotateCcw className="h-4 w-4 text-[#24B32B]" />
                 <span>Repeat</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => stopSpeaking()}
-                className="btn-3d btn-3d-surface min-h-[52px] px-4 py-3 text-sm"
+                onClick={speech.stop}
+                disabled={!speech.isSpeaking && !speech.isPaused && !speech.isLoadingAudio}
+                className="btn-ac btn-ac-surface min-h-[48px] px-4 text-sm"
               >
                 <Square className="h-4 w-4" />
                 <span>Stop</span>
@@ -224,8 +219,8 @@ export default function SpeechAssistancePage() {
           </div>
 
           {/* Visual 6-Category Quick Communication Board */}
-          <div className="liquid-surface rounded-2xl p-5 space-y-4">
-            <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
+          <div className="surface-card rounded-2xl p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold text-[#24262B]">
               Quick Communication Board
             </h2>
 
@@ -236,7 +231,6 @@ export default function SpeechAssistancePage() {
             >
               {CATEGORIES.map((cat) => {
                 const active = activeCategory === cat;
-                const isEmergency = cat === 'Emergency';
                 return (
                   <button
                     key={cat}
@@ -244,12 +238,8 @@ export default function SpeechAssistancePage() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setActiveCategory(cat)}
-                    className={`btn-3d !min-h-[42px] px-3.5 py-2 text-xs sm:text-sm ${
-                      active
-                        ? isEmergency
-                          ? 'btn-3d-primary'
-                          : 'btn-3d-secondary'
-                        : 'btn-3d-surface'
+                    className={`btn-ac btn-ac-sm px-3.5 text-xs sm:text-sm ${
+                      active ? 'btn-ac-primary' : 'btn-ac-surface'
                     }`}
                   >
                     {cat}
@@ -258,17 +248,20 @@ export default function SpeechAssistancePage() {
               })}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {visiblePhrases.map((phrase) => {
                 const isEditing = editingId === phrase.id;
                 const isEmergency = phrase.category === 'Emergency';
+                const isThisSpeaking = speech.activeId === `phrase-${phrase.id}` && speech.isSpeaking;
                 return (
                   <div
                     key={phrase.id}
-                    className={`rounded-xl border p-2.5 ${
-                      isEmergency
-                        ? 'border-[#FF2D75]/45 bg-[#FF2D75]/10'
-                        : 'border-[#F7F4F7]/10 bg-[#201D24]'
+                    className={`rounded-xl border p-2 transition-colors ${
+                      isThisSpeaking
+                        ? 'border-[#24B32B] bg-[#E8F6E8]'
+                        : isEmergency
+                          ? 'border-red-200 bg-red-50/70 hover:border-red-300'
+                          : 'border-[#E2E8EC] bg-[#F2F8FC] hover:border-[#24B32B] hover:bg-white'
                     }`}
                   >
                     {isEditing ? (
@@ -277,13 +270,13 @@ export default function SpeechAssistancePage() {
                           type="text"
                           value={editingText}
                           onChange={(e) => setEditingText(e.target.value)}
-                          className="h-10 flex-1 rounded-lg border border-[#F7F4F7]/20 bg-[#151419] px-3 text-sm text-[#F7F4F7]"
+                          className="h-10 flex-1 rounded-lg border border-[#E2E8EC] bg-white px-3 text-sm text-[#24262B] focus:border-[#24B32B] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => handleSaveEdit(phrase.id)}
                           aria-label="Save edited phrase"
-                          className="btn-3d btn-3d-primary !min-h-[40px] h-10 w-10 p-0"
+                          className="btn-ac btn-ac-primary !min-h-[40px] h-10 w-10 p-0"
                         >
                           <Check className="h-4 w-4" />
                         </button>
@@ -294,16 +287,20 @@ export default function SpeechAssistancePage() {
                           type="button"
                           onClick={() => {
                             setComposerText(phrase.text);
-                            speakNow(phrase.text);
+                            speakNow(phrase.text, `phrase-${phrase.id}`);
                           }}
-                          className="flex flex-1 min-h-[52px] items-center gap-3 rounded-lg px-2.5 py-1.5 text-left font-display text-sm sm:text-base font-bold text-[#F7F4F7] hover:bg-[#F7F4F7]/5 transition-colors"
+                          className="flex flex-1 min-h-[48px] items-center gap-3 rounded-lg px-2.5 py-1.5 text-left font-display text-sm sm:text-base font-semibold text-[#24262B]"
                         >
-                          <Volume2
-                            className={`h-5 w-5 shrink-0 ${
-                              isEmergency ? 'text-[#FF4D9D]' : 'text-[#D946EF]'
-                            }`}
-                            aria-hidden="true"
-                          />
+                          {isThisSpeaking ? (
+                            <SoundWaveIcon active />
+                          ) : (
+                            <Volume2
+                              className={`h-5 w-5 shrink-0 ${
+                                isEmergency ? 'text-red-600' : 'text-[#24B32B]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                          )}
                           <span>{phrase.text}</span>
                         </button>
 
@@ -316,7 +313,7 @@ export default function SpeechAssistancePage() {
                                 setEditingText(phrase.text);
                               }}
                               aria-label={`Edit phrase ${phrase.text}`}
-                              className="p-2 text-[#A6A1AA] hover:text-[#F7F4F7]"
+                              className="p-2 text-[#777D87] hover:text-[#24262B]"
                             >
                               <Edit3 className="h-4 w-4" />
                             </button>
@@ -324,7 +321,7 @@ export default function SpeechAssistancePage() {
                               type="button"
                               onClick={() => handleDeleteCustom(phrase.id)}
                               aria-label={`Delete phrase ${phrase.text}`}
-                              className="p-2 text-[#A6A1AA] hover:text-[#FF4D9D]"
+                              className="p-2 text-[#777D87] hover:text-red-600"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -339,15 +336,12 @@ export default function SpeechAssistancePage() {
           </div>
         </section>
 
-        {/* Right: Save Custom Phrases + Voice Customization */}
-        <aside className="space-y-4">
-          <div className="liquid-surface rounded-2xl p-5 space-y-3">
-            <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
+        {/* Right: Save Custom Phrases + Dark Charcoal Voice Panel */}
+        <aside className="space-y-5">
+          <div className="surface-card rounded-2xl p-6 space-y-3.5">
+            <h2 className="font-display text-lg font-bold text-[#24262B]">
               Save a Custom Phrase
             </h2>
-            <p className="text-xs text-[#A6A1AA]">
-              Saved phrases persist locally on your device so you can tap them anytime, even offline.
-            </p>
 
             <div className="space-y-2.5">
               <div>
@@ -360,19 +354,19 @@ export default function SpeechAssistancePage() {
                   value={newPhraseText}
                   onChange={(e) => setNewPhraseText(e.target.value)}
                   placeholder="e.g., Mujhe peanuts se allergy hai."
-                  className="h-11 w-full rounded-xl border border-[#F7F4F7]/15 bg-[#201D24] px-3.5 text-sm text-[#F7F4F7] placeholder:text-[#A6A1AA]/70 focus:border-[#FF2D75] focus:outline-none"
+                  className="h-11 w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3.5 text-sm text-[#24262B] placeholder:text-[#777D87] focus:border-[#24B32B] focus:bg-white focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="custom-phrase-cat" className="block text-xs font-semibold text-[#A6A1AA] mb-1">
+                <label htmlFor="custom-phrase-cat" className="block text-xs font-semibold text-[#777D87] mb-1">
                   Category
                 </label>
                 <select
                   id="custom-phrase-cat"
                   value={newPhraseCat}
                   onChange={(e) => setNewPhraseCat(e.target.value as SpeechBoardCategory)}
-                  className="h-11 w-full rounded-xl border border-[#F7F4F7]/15 bg-[#201D24] px-3 text-sm text-[#F7F4F7]"
+                  className="h-11 w-full rounded-xl border border-[#E2E8EC] bg-[#F2F8FC] px-3 text-sm text-[#24262B] focus:border-[#24B32B] focus:outline-none"
                 >
                   {CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -386,7 +380,7 @@ export default function SpeechAssistancePage() {
                 type="button"
                 onClick={handleAddCustomPhrase}
                 disabled={!newPhraseText.trim()}
-                className="btn-3d btn-3d-primary w-full text-sm disabled:opacity-40"
+                className="btn-ac btn-ac-primary w-full text-sm"
               >
                 <Plus className="h-4 w-4" />
                 <span>Add to Quick Board</span>
@@ -394,13 +388,13 @@ export default function SpeechAssistancePage() {
             </div>
           </div>
 
-          <div className="liquid-surface rounded-2xl p-5 space-y-4">
-            <h2 className="font-display text-lg font-bold text-[#F7F4F7]">
-              Voice Customization
+          <div className="surface-charcoal rounded-2xl p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold text-white">
+              Voice Settings
             </h2>
 
             <div>
-              <p className="text-xs font-semibold text-[#A6A1AA] mb-1.5">Speech Language</p>
+              <p className="text-xs font-semibold text-white/75 mb-1.5">Speech Language</p>
               <div className="grid grid-cols-3 gap-1.5">
                 {(['hinglish', 'hindi', 'english'] as SpokenLanguage[]).map((lang) => (
                   <button
@@ -408,10 +402,10 @@ export default function SpeechAssistancePage() {
                     type="button"
                     onClick={() => updateSettings({ speechLanguage: lang })}
                     aria-pressed={settings.speechLanguage === lang}
-                    className={`rounded-lg py-2 text-xs font-bold capitalize transition-colors ${
+                    className={`rounded-xl py-2 text-xs font-semibold capitalize transition-colors ${
                       settings.speechLanguage === lang
-                        ? 'bg-[#FF2D75] text-[#F7F4F7]'
-                        : 'border border-[#F7F4F7]/12 bg-[#201D24] text-[#A6A1AA] hover:text-[#F7F4F7]'
+                        ? 'bg-[#24B32B] text-white'
+                        : 'bg-[#383B43] text-white/80 hover:text-white'
                     }`}
                   >
                     {lang}
@@ -420,19 +414,19 @@ export default function SpeechAssistancePage() {
               </div>
             </div>
 
-            {voices.length > 0 && (
+            {speech.voices.length > 0 && (
               <div>
-                <label htmlFor="speech-voice-select" className="block text-xs font-semibold text-[#A6A1AA] mb-1">
+                <label htmlFor="speech-voice-select" className="block text-xs font-semibold text-white/75 mb-1">
                   System Voice
                 </label>
                 <select
                   id="speech-voice-select"
                   value={settings.voiceURI}
-                  onChange={(e) => updateSettings({ voiceURI: e.target.value })}
-                  className="w-full rounded-xl border border-[#F7F4F7]/15 bg-[#201D24] px-3 py-2 text-xs text-[#F7F4F7]"
+                  onChange={(e) => speech.setVoice(e.target.value)}
+                  className="w-full rounded-xl border border-white/10 bg-[#383B43] px-3 py-2 text-xs text-white focus:border-[#24B32B] focus:outline-none"
                 >
-                  <option value="">Automatic Indian Hindi / English Match</option>
-                  {voices.map((v) => (
+                  <option value="">Automatic Best Indian Hindi / English</option>
+                  {speech.voices.map((v) => (
                     <option key={v.voiceURI} value={v.voiceURI}>
                       {v.name} ({v.lang})
                     </option>
@@ -442,9 +436,9 @@ export default function SpeechAssistancePage() {
             )}
 
             <div>
-              <div className="flex justify-between text-xs font-semibold text-[#F7F4F7] mb-1">
+              <div className="flex justify-between text-xs font-semibold text-white mb-1">
                 <label htmlFor="speech-speed">Speech Speed</label>
-                <span className="font-mono text-[#A6A1AA]">{settings.speechRate.toFixed(1)}x</span>
+                <span className="font-mono text-[#7CE582]">{settings.speechRate.toFixed(1)}x</span>
               </div>
               <input
                 id="speech-speed"
@@ -453,15 +447,15 @@ export default function SpeechAssistancePage() {
                 max={1.6}
                 step={0.1}
                 value={settings.speechRate}
-                onChange={(e) => updateSettings({ speechRate: Number(e.target.value) })}
-                className="w-full accent-[#FF2D75]"
+                onChange={(e) => speech.setRate(Number(e.target.value))}
+                className="w-full accent-[#24B32B]"
               />
             </div>
 
             <div>
-              <div className="flex justify-between text-xs font-semibold text-[#F7F4F7] mb-1">
+              <div className="flex justify-between text-xs font-semibold text-white mb-1">
                 <label htmlFor="speech-vol">Speech Volume</label>
-                <span className="font-mono text-[#A6A1AA]">{Math.round(settings.speechVolume * 100)}%</span>
+                <span className="font-mono text-[#7CE582]">{Math.round(settings.speechVolume * 100)}%</span>
               </div>
               <input
                 id="speech-vol"
@@ -471,7 +465,7 @@ export default function SpeechAssistancePage() {
                 step={0.1}
                 value={settings.speechVolume}
                 onChange={(e) => updateSettings({ speechVolume: Number(e.target.value) })}
-                className="w-full accent-[#D946EF]"
+                className="w-full accent-[#24B32B]"
               />
             </div>
           </div>

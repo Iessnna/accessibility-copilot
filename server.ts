@@ -1,18 +1,26 @@
 import 'dotenv/config';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import { ThinkingLevel, Type } from '@google/genai';
+import {
+  generateContentResilient,
+  generateGroundedChat,
+  getGeminiClient,
+  handleApiError,
+  isGeminiConfigured,
+  languageResponseGuidance,
+  safeParseJson,
+} from './server/geminiService.ts';
 import {
   resolveVerifiedSign,
   VERIFIED_VOCABULARY_IDS,
 } from './src/sign/signDictionary.ts';
 import { compileSignSequence, evaluateRecognitionResult } from './src/sign/signEngine.ts';
-import {
-  classifyOnboardingIntent,
-  CURATED_SIGN_PHRASES,
-} from './src/utils/intentClassifier.ts';
+import { ISL_PHRASE_LIBRARY } from './src/sign/islPhraseLibrary.ts';
+import { classifyOnboardingIntent } from './src/utils/intentClassifier.ts';
 import type { FacialExpression, SignLanguageCode } from './src/types/communication.ts';
 import type { SpokenLanguage } from './src/types/platform.ts';
 
@@ -21,7 +29,6 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
-const MODEL_NAME = 'gemini-4-hydrogen';
 
 const SUPPORTED_SIGN_LANGUAGES: ReadonlySet<SignLanguageCode> = new Set(['ASL', 'ISL', 'BSL']);
 const SUPPORTED_SPOKEN_LANGUAGES: ReadonlySet<SpokenLanguage> = new Set([
@@ -55,51 +62,7 @@ function normalizeSignLanguage(raw: unknown): SignLanguageCode {
   return 'ASL';
 }
 
-function languageResponseGuidance(language: SpokenLanguage): string {
-  if (language === 'hindi') {
-    return [
-      'Respond in natural, everyday conversational Indian Hindi written in Devanagari script.',
-      'Use warm, spoken phrasing like "आपके बाईं तरफ एक कुर्सी रखी हुई है" or "आपके सामने एक व्यक्ति खड़ा है"—NEVER stiff literal English-to-Hindi translations.',
-    ].join(' ');
-  }
-  if (language === 'english') {
-    return 'Respond in clear, warm, natural plain Indian English with concise spoken rhythm.';
-  }
-  return [
-    'Respond in natural, warm, conversational Indian Hinglish (spoken Hindi with everyday English nouns written in Latin script).',
-    'Examples of natural Hinglish: "Aapke baayi taraf ek kursi rakhi hui hai", "Aapke saamne ek vyakti khada hai", "Saavdhaan! Aapke saamne thodi door seedhiyan dikh rahi hain."',
-    'Never sound robotic or overly formal.',
-  ].join(' ');
-}
-
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-}
-
-function safeParseJson<T>(rawText: string | undefined, fallback: T): T {
-  if (!rawText) return fallback;
-  const cleaned = rawText
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  try {
-    return JSON.parse(cleaned) as T;
-  } catch {
-    return fallback;
-  }
-}
+// Shared Gemini client, language guidance, JSON parser, and error handler live in ./server/geminiService.ts
 
 // Per-IP in-memory rate limiter (90 requests per minute)
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -154,23 +117,6 @@ function parseAudioPayload(audioInput: unknown): { mimeType: string; data: strin
   return { mimeType: match[1].toLowerCase(), data: match[2].replace(/\s+/g, '') };
 }
 
-function handleApiError(res: Response, tag: string, err: unknown, fallbackMsg: string): void {
-  const message = err instanceof Error ? err.message : String(err);
-  console.error(`[${tag}] error:`, message);
-  const lower = message.toLowerCase();
-  if (lower.includes('quota') || lower.includes('429') || lower.includes('resource_exhausted')) {
-    res.status(429).json({
-      error: 'AI request quota temporarily reached. Please wait a moment and try again.',
-      code: 'QUOTA_EXCEEDED',
-    });
-    return;
-  }
-  res.status(502).json({
-    error: fallbackMsg,
-    code: `${tag.toUpperCase()}_ERROR`,
-  });
-}
-
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
@@ -194,10 +140,9 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    const apiKey = process.env.GEMINI_API_KEY?.trim();
     res.json({
       ok: true,
-      geminiConfigured: Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY'),
+      geminiConfigured: isGeminiConfigured(),
       supportedLanguages: Array.from(SUPPORTED_SIGN_LANGUAGES),
       supportedSpokenLanguages: Array.from(SUPPORTED_SPOKEN_LANGUAGES),
       verifiedSignCount: VERIFIED_VOCABULARY_IDS.length,
@@ -240,8 +185,7 @@ async function startServer() {
             ? 'MODE: EXPLORE ENVIRONMENT. Give a rich, well-organized 4 to 6 sentence spatial tour covering layout, people, furniture, doors, signs, readable text, and lighting—still starting with any immediate nearby obstacle.'
             : 'MODE: QUICK DESCRIBE. Give a super concise, immediately useful 2 to 3 sentence spoken summary: hazards first, then main objects/people and their relative position.';
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: {
           parts: [
             { inlineData: image },
@@ -345,8 +289,7 @@ async function startServer() {
         return;
       }
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: {
           parts: [
             { inlineData: image },
@@ -411,8 +354,7 @@ async function startServer() {
         return;
       }
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: {
           parts: [
             { inlineData: image },
@@ -487,8 +429,7 @@ async function startServer() {
           ? 'EASY level: Use very simple everyday vocabulary, short clear sentences (under 14 words each), remove jargon, and gently explain any unavoidable complex terms.'
           : 'MEDIUM level: Preserve more original nuance and details while improving sentence clarity, structure, and accessible vocabulary.';
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: `Rewrite the following text for a reader with dyslexia or reading difficulties:\n\n${text}`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -560,8 +501,7 @@ async function startServer() {
         return;
       }
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: `Summarize the following content into clear key takeaways:\n\n${text}`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -617,8 +557,7 @@ async function startServer() {
         return;
       }
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: `Explain the word "${word}" simply.${context ? ` Context: "${context}"` : ''}`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -731,25 +670,31 @@ async function startServer() {
 
       const contents = [...sanitizedHistory, { role: 'user', parts: userParts }];
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const enableSearch = req.body?.enableSearch !== false;
+      const systemInstruction = [
+        'You are Accessibility Copilot, an unrestricted, deeply helpful, intelligent AI companion built on the theme "Generative AI for a Better World".',
+        'You can answer ANY reasonable general-knowledge, current-events, science, learning, translation, summarization, daily-life, or image-understanding question naturally, maintaining full conversation context across follow-up turns.',
+        enableSearch
+          ? 'Use Google Search grounding whenever the question involves current events, live facts, recent releases, weather, sports, statistics, or anything that benefits from verified up-to-date web information.'
+          : '',
+        languageResponseGuidance(language),
+        profileGuidance[rawProfile] ?? profileGuidance.other,
+        'Understand Hindi in both Devanagari script and Roman script (Hinglish), as well as English seamlessly.',
+        'If an attached image is blurry, dark, or lacks evidence for a specific detail, state that honestly instead of guessing.',
+        'Keep formatting clean and friendly—avoid overly verbose walls of text unless the user explicitly asks for deep detail.',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const grounded = await generateGroundedChat({
+        ai,
         contents,
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          systemInstruction: [
-            'You are Accessibility Copilot, an unrestricted, deeply helpful, intelligent AI companion built on the theme "Generative AI for a Better World".',
-            'You can answer ANY reasonable general-knowledge, science, learning, translation, summarization, daily-life, or image-understanding question naturally, maintaining full conversation context across follow-up turns.',
-            languageResponseGuidance(language),
-            profileGuidance[rawProfile] ?? profileGuidance.other,
-            'Understand Hindi in both Devanagari script and Roman script (Hinglish), as well as English seamlessly.',
-            'If an attached image is blurry, dark, or lacks evidence for a specific detail, state that honestly instead of guessing.',
-            'Keep formatting clean and friendly—avoid overly verbose walls of text unless the user explicitly asks for deep detail.',
-          ].join('\n'),
-        },
+        systemInstruction,
+        enableSearch,
+        hasImage: Boolean(image),
       });
 
-      const reply = (response.text ?? '').trim();
-      if (!reply) {
+      if (!grounded.reply) {
         res.status(422).json({
           error: 'Could not generate a response right now. Please try rephrasing your question.',
           code: 'EMPTY_CHAT_RESPONSE',
@@ -758,9 +703,13 @@ async function startServer() {
       }
 
       res.json({
-        reply,
+        reply: grounded.reply,
         language,
         profile: rawProfile,
+        searchUsed: grounded.searchUsed,
+        sources: grounded.sources,
+        searchQueries: grounded.searchQueries,
+        searchNotice: grounded.searchNotice,
       });
     } catch (err) {
       handleApiError(res, 'chat', err, 'Universal AI Chatbot encountered an error. Please try again.');
@@ -800,8 +749,7 @@ async function startServer() {
             ? 'British Sign Language (BSL) uses Topic-Comment structure, places time signs first and WH-questions at the end, and omits English articles and copula verbs.'
             : 'American Sign Language (ASL) uses Time-Topic-Comment structure, places WH-questions at the end with furrowed brows, yes/no questions with raised brows, and omits English articles and linking verbs.';
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: `Translate this sentence into ${signLanguage} sign sequence:\n"${rawText}"`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -811,7 +759,7 @@ async function startServer() {
             'Understand the COMPLETE sentence and its real intent—never translate word-for-word English. Handle English, Hindi, or Hinglish input accurately.',
             'You MUST construct the glossIds array using ONLY:',
             `1) Exact verified vocabulary IDs from this list: [${vocabList}]`,
-            '2) Explicit fingerspelling tokens in the form "FS:WORD" (only uppercase A-Z, max 10 letters) for proper names or essential words not in the vocabulary list, or "NUM:0" through "NUM:5" for small counts.',
+            '2) Explicit fingerspelling tokens in the form "FS:WORD" (only uppercase A-Z, max 10 letters) for proper names, cities (e.g., FS:DELHI), or essential words not in the vocabulary list, or "NUM:0" through "NUM:10" for numbers.',
             'Keep the sequence natural, concise, and clear for a Deaf viewer (typically 1 to 10 tokens total).',
             'Never invent vocabulary IDs outside the provided list.',
             'Choose the primary grammatical facial expression (nonManualMarker): neutral, smile, question_wh, question_yn, empathetic, urgent, or negation.',
@@ -911,13 +859,18 @@ async function startServer() {
     res.json({
       signLanguage,
       vocabularyCount: VERIFIED_VOCABULARY_IDS.length,
-      limitationNote: `Verified starter library includes ${CURATED_SIGN_PHRASES.length} core phrases and ${VERIFIED_VOCABULARY_IDS.length} articulated sign animations plus A-Z fingerspelling for ${signLanguage}. Complex regional idioms outside this set use fingerspelling or indicate limitations clearly.`,
-      phrases: CURATED_SIGN_PHRASES.map((p) => ({
+      limitationNote: `Verified starter library includes ${ISL_PHRASE_LIBRARY.length} categorized phrases and ${VERIFIED_VOCABULARY_IDS.length} articulated sign animations plus A-Z fingerspelling and numbers 0-10 for ${signLanguage}. Concepts outside this set use explicit fingerspelling or indicate limitations clearly.`,
+      phrases: ISL_PHRASE_LIBRARY.map((p) => ({
         id: p.id,
-        label: p.label,
+        label: p.english,
+        english: p.english,
+        hindi: p.hindi,
+        hinglish: p.hinglish,
         glossIds: p.glossIdsByLang[signLanguage],
         explanation: p.explanationByLang[signLanguage],
         category: p.category,
+        verified: p.verified,
+        emergency: Boolean(p.emergency),
       })),
     });
   });
@@ -1026,8 +979,7 @@ async function startServer() {
         '- Only when a clear, intentional sign-language gesture or sequence is observed, set recognized=true, confidence >= 0.65, translate the complete intended meaning into natural spoken English in `message`, list the observed sign glosses in `glosses`, and summarize facial/posture cues in `nonManualCues`.',
       ].filter(Boolean);
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: {
           parts: [...imageParts, { text: promptLines.join('\n') }],
         },
@@ -1093,6 +1045,103 @@ async function startServer() {
     }
   });
 
+  // Lightweight LRU cache for Gemini Neural TTS clips (up to 40 short phrases)
+  const ttsCache = new Map<string, { audioBase64: string; mimeType: string; voiceName: string }>();
+  const VALID_GEMINI_VOICES = new Set(['Kore', 'Puck', 'Zephyr', 'Charon', 'Fenrir']);
+
+  app.post('/api/tts', rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const rawText = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+      const language = normalizeSpokenLanguage(req.body?.language);
+      const requestedVoice = typeof req.body?.voiceName === 'string' ? req.body.voiceName.trim() : 'Kore';
+      const voiceName = VALID_GEMINI_VOICES.has(requestedVoice) ? requestedVoice : 'Kore';
+
+      if (!rawText) {
+        res.status(400).json({ error: 'Please provide text to speak.', code: 'EMPTY_TEXT' });
+        return;
+      }
+
+      const clippedText = rawText.slice(0, 1500);
+      const cacheKey = `${language}:${voiceName}:${clippedText}`;
+      const cached = ttsCache.get(cacheKey);
+      if (cached) {
+        // Refresh LRU ordering
+        ttsCache.delete(cacheKey);
+        ttsCache.set(cacheKey, cached);
+        res.json({ ...cached, language, cached: true });
+        return;
+      }
+
+      const ai = getGeminiClient();
+      if (!ai) {
+        res.status(503).json({
+          error: 'Cloud Hindi voice service is not configured on the server.',
+          code: 'API_KEY_MISSING',
+        });
+        return;
+      }
+
+      const stylePrompt =
+        language === 'hindi'
+          ? 'Warm, clear, natural Indian Hindi (hi-IN) accessibility narrator speaking at a steady, easy-to-follow pace.'
+          : language === 'hinglish'
+            ? 'Warm, clear, natural Indian speaker reading conversational Hinglish smoothly with authentic Indian pronunciation.'
+            : 'Warm, clear, articulate Indian English (en-IN) accessibility narrator speaking at a calm, steady pace.';
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: clippedText,
+                speechMetadata: {
+                  style: stylePrompt,
+                },
+              } as never,
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+        },
+      });
+
+      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!base64Audio) {
+        res.status(502).json({
+          error: 'Could not generate spoken audio right now. Please try again.',
+          code: 'EMPTY_AUDIO',
+        });
+        return;
+      }
+
+      const payload = {
+        audioBase64: base64Audio,
+        mimeType: 'audio/wav',
+        voiceName,
+      };
+
+      if (clippedText.length <= 420) {
+        if (ttsCache.size >= 40) {
+          const oldestKey = ttsCache.keys().next().value;
+          if (oldestKey) ttsCache.delete(oldestKey);
+        }
+        ttsCache.set(cacheKey, payload);
+      }
+
+      res.json({ ...payload, language, cached: false });
+    } catch (err) {
+      handleApiError(res, 'tts', err, 'Spoken audio generation failed. Please try again.');
+    }
+  });
+
   app.post('/api/speech/understand', rateLimiter, async (req: Request, res: Response) => {
     const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
     const language = normalizeSpokenLanguage(req.body?.language);
@@ -1127,8 +1176,7 @@ async function startServer() {
     }
 
     try {
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generateContentResilient(ai, {
         contents: `User accessibility request: "${text}"`,
         config: {
           thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
@@ -1178,10 +1226,18 @@ async function startServer() {
     }
   });
 
+  const httpServer = http.createServer(app);
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
+    const hmrDisabled = process.env.DISABLE_HMR === 'true';
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: !hmrDisabled,
+        ws: { server: httpServer },
+        watch: hmrDisabled ? null : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -1198,7 +1254,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`Accessibility Copilot server listening on http://0.0.0.0:${PORT}`);
   });
 }

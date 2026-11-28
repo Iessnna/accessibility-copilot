@@ -11,10 +11,24 @@ import {
   sampleSequenceAtTime,
 } from './signEngine';
 
-test('dictionary integrity: all referenced handshapes exist in HANDSHAPES', () => {
+import {
+  auditISLPhraseLibrary,
+  getEmergencyISLPhrases,
+  ISL_CATEGORIES,
+  ISL_PHRASE_LIBRARY,
+  searchISLPhrases,
+} from './islPhraseLibrary';
+import { getAvatarAppearanceConfig } from '../components/avatar/humanoidBuilder';
+
+test('dictionary integrity: all referenced handshapes exist in HANDSHAPES and numbers 0-10 resolve', () => {
   const audit = auditDictionaryIntegrity();
   assert.equal(audit.valid, true, `Missing handshapes: ${audit.missingHandshapes.join(', ')}`);
-  assert.ok(Object.keys(VERIFIED_SIGN_DICTIONARY).length >= 30);
+  assert.ok(Object.keys(VERIFIED_SIGN_DICTIONARY).length >= 90);
+
+  for (let n = 0; n <= 10; n++) {
+    const entry = resolveVerifiedSign(`NUM:${n}`);
+    assert.ok(entry, `Missing number sign NUM:${n}`);
+  }
 });
 
 test('fingerspelling resolves every letter A-Z with distinct handshapes', () => {
@@ -24,6 +38,45 @@ test('fingerspelling resolves every letter A-Z with distinct handshapes', () => 
     assert.ok(entry, `Missing fingerspell entry for ${ch}`);
     assert.ok(HANDSHAPES[`FS_${ch}`], `Missing handshape FS_${ch}`);
   }
+});
+
+test('expanded 10-category ISL phrase library passes strict verification audit', () => {
+  const audit = auditISLPhraseLibrary();
+  assert.equal(audit.ok, true, `ISL library issues: ${audit.issues.join('; ')}`);
+  assert.equal(audit.coveredCategories.length, ISL_CATEGORIES.length);
+  assert.equal(audit.coveredCategories.length, 10);
+  assert.ok(audit.verifiedPhrases >= 90);
+  assert.ok(getEmergencyISLPhrases().length >= 6);
+});
+
+test('ISL phrase library search supports English, Hindi, Hinglish, category filters, and A-Z sort', () => {
+  const waterHinglish = searchISLPhrases(ISL_PHRASE_LIBRARY, { query: 'paani' });
+  assert.ok(waterHinglish.some((p) => p.id === 'water'));
+
+  const doctorHindi = searchISLPhrases(ISL_PHRASE_LIBRARY, { query: 'डॉक्टर' });
+  assert.ok(doctorHindi.some((p) => p.id === 'call-doctor'));
+
+  const medicalOnly = searchISLPhrases(ISL_PHRASE_LIBRARY, { category: 'medical' });
+  assert.ok(medicalOnly.length >= 8);
+  assert.ok(medicalOnly.every((p) => p.category === 'medical'));
+
+  const sorted = searchISLPhrases(ISL_PHRASE_LIBRARY, { category: 'basic', sortMode: 'alpha' });
+  for (let i = 1; i < sorted.length; i++) {
+    assert.ok(sorted[i - 1].english.localeCompare(sorted[i].english) <= 0);
+  }
+});
+
+test('Male and Female 3D avatar appearance configs are unmistakably distinct from front view', () => {
+  const female = getAvatarAppearanceConfig('female');
+  const male = getAvatarAppearanceConfig('male');
+
+  assert.notEqual(female.sweaterColor, male.sweaterColor);
+  assert.notEqual(female.collarStyle, male.collarStyle);
+  assert.equal(female.hasFramingLongHair, true);
+  assert.equal(male.hasFramingLongHair, false);
+  assert.equal(male.hasShortSidePart, true);
+  assert.ok(male.shoulderSpan > female.shoulderSpan);
+  assert.ok(male.browRadius > female.browRadius);
 });
 
 test('all quick visual phrases compile cleanly with zero unmapped tokens', () => {

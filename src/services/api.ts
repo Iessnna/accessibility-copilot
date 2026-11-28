@@ -129,12 +129,22 @@ export interface UniversalChatRequest {
   profile: AccessibilityProfile | null;
   history: Array<{ role: 'user' | 'assistant'; content: string }>;
   image?: string;
+  enableSearch?: boolean;
+}
+
+export interface UniversalChatSource {
+  title: string;
+  uri: string;
 }
 
 export interface UniversalChatResponse {
   reply: string;
   language: SpokenLanguage;
   profile: string;
+  searchUsed?: boolean;
+  sources?: UniversalChatSource[];
+  searchQueries?: string[];
+  searchNotice?: string;
 }
 
 export function sendUniversalChat(
@@ -149,6 +159,7 @@ export function sendUniversalChat(
       profile: payload.profile ?? 'other',
       history: payload.history,
       image: payload.image,
+      enableSearch: payload.enableSearch ?? true,
     },
     'Universal AI Chatbot could not respond right now.',
     signal
@@ -253,9 +264,14 @@ export interface SignPhrasesResponse {
   phrases: Array<{
     id: string;
     label: string;
+    english?: string;
+    hindi?: string;
+    hinglish?: string;
     glossIds: string[];
     explanation: string;
     category: string;
+    verified?: boolean;
+    emergency?: boolean;
   }>;
 }
 
@@ -292,3 +308,28 @@ export function understandSpokenIntent(
     signal
   );
 }
+
+/* ---------- Neural Text-to-Speech API (Backend Gemini TTS) ---------- */
+
+export interface NeuralTtsResponse {
+  audioBase64: string;
+  mimeType: string;
+  voiceName: string;
+  language: SpokenLanguage;
+  cached?: boolean;
+}
+
+export function requestNeuralTts(
+  text: string,
+  language: SpokenLanguage,
+  voiceName: string = 'Kore',
+  signal?: AbortSignal
+): Promise<NeuralTtsResponse> {
+  return postJson<NeuralTtsResponse>(
+    '/api/tts',
+    { text, language, voiceName },
+    'Could not generate natural spoken audio right now.',
+    signal
+  );
+}
+

@@ -16,11 +16,21 @@ import {
   parseVisionVoiceCommand,
 } from '../vision/spatialAnalyzer.ts';
 import {
+  decideSpeechEngineStrategy,
   detectSpeechLocale,
   inspectHindiVoiceSupport,
   selectBestVoice,
   type VoiceLike,
 } from '../services/speechService.ts';
+import {
+  analyzeFrameForPlaceholder,
+  getNextCameraDeviceId,
+  isLikelyPhysicalWebcamLabel,
+  isLikelyVirtualCameraLabel,
+  sortCameraDevices,
+  type CameraDeviceInfo,
+} from '../services/cameraService.ts';
+import { extractGroundingMetadata } from '../../server/geminiService.ts';
 
 test('onboarding intent classifier understands Hinglish, Hindi, and English utterances', () => {
   const blindHi = classifyOnboardingIntent('Mujhe dikhai nahi deta');
@@ -157,4 +167,163 @@ test('Natural Hindi/Hinglish voice selector prefers hi-IN Indian voices and neve
   const diag = inspectHindiVoiceSupport(mixedVoices);
   assert.equal(diag.hasHindiVoice, true);
   assert.equal(diag.recommendedHindiVoiceName, 'Google हिन्दी');
+});
+
+test('Hybrid TTS engine strategy routes to Gemini Neural TTS when native Hindi voice or browser voices are missing', () => {
+  const withHindi: VoiceLike[] = [
+    { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'ghi' },
+    { name: 'Microsoft Neerja Online', lang: 'en-IN', voiceURI: 'neerja' },
+  ];
+  const usOnly: VoiceLike[] = [
+    { name: 'Samantha', lang: 'en-US', voiceURI: 'samantha' },
+  ];
+
+  // Native hi-IN available -> use browser engine directly
+  const hiBrowser = decideSpeechEngineStrategy({
+    voices: withHindi,
+    preferredLang: 'hindi',
+    text: 'नमस्ते, मुझे पानी चाहिए।',
+    browserSupported: true,
+  });
+  assert.equal(hiBrowser.primaryEngine, 'browser');
+  assert.equal(hiBrowser.targetLocale, 'hi-IN');
+
+  // Hindi requested without hi-IN voice -> use Gemini Neural TTS with honest notice
+  const hiGemini = decideSpeechEngineStrategy({
+    voices: usOnly,
+    preferredLang: 'hindi',
+    text: 'नमस्ते, मुझे पानी चाहिए।',
+    browserSupported: true,
+  });
+  assert.equal(hiGemini.primaryEngine, 'gemini');
+  assert.ok(hiGemini.voiceNotice && hiGemini.voiceNotice.toLowerCase().includes('gemini'));
+
+  // Browser returns zero voices (e.g. headless / minimal Linux) -> use Gemini Neural TTS
+  const emptyVoices = decideSpeechEngineStrategy({
+    voices: [],
+    preferredLang: 'english',
+    text: 'Hello, welcome to Accessibility Copilot.',
+    browserSupported: true,
+  });
+  assert.equal(emptyVoices.primaryEngine, 'gemini');
+
+  // English with en-IN installed -> browser
+  const enBrowser = decideSpeechEngineStrategy({
+    voices: withHindi,
+    preferredLang: 'english',
+    text: 'Welcome to Accessibility Copilot.',
+    browserSupported: true,
+  });
+  assert.equal(enBrowser.primaryEngine, 'browser');
+
+  // Unsupported Web Speech API -> Gemini Neural TTS
+  const unsupported = decideSpeechEngineStrategy({
+    voices: withHindi,
+    preferredLang: 'english',
+    text: 'Hello world',
+    browserSupported: false,
+  });
+  assert.equal(unsupported.primaryEngine, 'gemini');
+});
+
+test('Camera device utilities flag virtual/Phone Link cameras, prioritize physical webcams, and cycle deviceIds', () => {
+  assert.equal(isLikelyVirtualCameraLabel('Windows Virtual Camera'), true);
+  assert.equal(isLikelyVirtualCameraLabel('Phone Link Virtual Camera'), true);
+  assert.equal(isLikelyVirtualCameraLabel('Link to Windows'), true);
+  assert.equal(isLikelyVirtualCameraLabel('OBS Virtual Camera'), true);
+  assert.equal(isLikelyVirtualCameraLabel('DroidCam Source 3'), true);
+  assert.equal(isLikelyVirtualCameraLabel('Cross Device Camera'), true);
+  assert.equal(isLikelyVirtualCameraLabel('Galaxy A54', true), true);
+  assert.equal(isLikelyVirtualCameraLabel('Redmi Note 12', true), true);
+  assert.equal(isLikelyVirtualCameraLabel('Integrated HD Webcam (04f2:b725)'), false);
+  assert.equal(isLikelyVirtualCameraLabel('HP Wide Vision HD Camera'), false);
+  assert.equal(isLikelyVirtualCameraLabel('FaceTime HD Camera'), false);
+  assert.equal(isLikelyVirtualCameraLabel('Logitech C920 Pro'), false);
+  assert.equal(isLikelyPhysicalWebcamLabel('HP Wide Vision HD Camera'), true);
+  assert.equal(isLikelyPhysicalWebcamLabel('Lenovo EasyCamera'), true);
+
+  const raw: CameraDeviceInfo[] = [
+    { deviceId: 'virt-1', label: 'Phone Link', isVirtual: true },
+    { deviceId: 'generic-1', label: 'Unknown Capture Device', isVirtual: false },
+    { deviceId: 'phys-1', label: 'Integrated HD Webcam', isVirtual: false },
+    { deviceId: 'virt-2', label: 'OBS Virtual Camera', isVirtual: true },
+    { deviceId: 'phys-2', label: 'Logitech C920 Pro', isVirtual: false },
+  ];
+
+  const sorted = sortCameraDevices(raw);
+  assert.deepEqual(
+    sorted.map((d) => d.deviceId),
+    ['phys-1', 'phys-2', 'generic-1', 'virt-1', 'virt-2']
+  );
+
+  assert.equal(getNextCameraDeviceId(sorted, 'phys-1'), 'phys-2');
+  assert.equal(getNextCameraDeviceId(sorted, 'phys-2'), 'generic-1');
+  assert.equal(getNextCameraDeviceId(sorted, 'virt-2'), 'phys-1');
+  assert.equal(getNextCameraDeviceId(sorted, 'unknown-id'), 'phys-1');
+  assert.equal(getNextCameraDeviceId([sorted[0]], 'phys-1'), null);
+  assert.equal(getNextCameraDeviceId([], ''), null);
+});
+
+test('Placeholder frame detector identifies pure black-and-white Phone Link icon frames without false positives', () => {
+  const pixelCount = 64 * 36;
+
+  // 1) Simulated Phone Link disconnected icon: 90% pure black + 10% pure white monochrome strokes
+  const placeholder = new Uint8ClampedArray(pixelCount * 4);
+  for (let i = 0; i < pixelCount; i++) {
+    const white = i < Math.floor(pixelCount * 0.1);
+    const val = white ? 255 : 0;
+    placeholder[i * 4] = val;
+    placeholder[i * 4 + 1] = val;
+    placeholder[i * 4 + 2] = val;
+    placeholder[i * 4 + 3] = 255;
+  }
+  assert.equal(analyzeFrameForPlaceholder(placeholder), true);
+
+  // 2) Normal colorful room / skin tone webcam frame
+  const realScene = new Uint8ClampedArray(pixelCount * 4);
+  for (let i = 0; i < pixelCount; i++) {
+    realScene[i * 4] = 170;
+    realScene[i * 4 + 1] = 128;
+    realScene[i * 4 + 2] = 98;
+    realScene[i * 4 + 3] = 255;
+  }
+  assert.equal(analyzeFrameForPlaceholder(realScene), false);
+
+  // 3) Covered lens / dark room (no white icon strokes)
+  const darkRoom = new Uint8ClampedArray(pixelCount * 4);
+  for (let i = 0; i < pixelCount; i++) {
+    darkRoom[i * 4] = 6;
+    darkRoom[i * 4 + 1] = 5;
+    darkRoom[i * 4 + 2] = 8;
+    darkRoom[i * 4 + 3] = 255;
+  }
+  assert.equal(analyzeFrameForPlaceholder(darkRoom), false);
+});
+
+test('Gemini grounding metadata extractor deduplicates verified HTTP sources and rejects non-HTTP URIs', () => {
+  const sampleResponse = {
+    candidates: [
+      {
+        groundingMetadata: {
+          webSearchQueries: ['Indian Sign Language dictionary', 'ISL accessibility'],
+          groundingChunks: [
+            { web: { title: 'ISLRTC Dictionary', uri: 'https://indiansignlanguage.org/' } },
+            { web: { title: 'Duplicate ISLRTC', uri: 'https://indiansignlanguage.org/' } },
+            { web: { title: 'Invalid JS Link', uri: 'javascript:alert(1)' } },
+            { web: { title: 'WHO Accessibility', uri: 'https://www.who.int/health-topics/disability' } },
+          ],
+        },
+      },
+    ],
+  };
+
+  const parsed = extractGroundingMetadata(sampleResponse);
+  assert.equal(parsed.sources.length, 2);
+  assert.equal(parsed.sources[0].uri, 'https://indiansignlanguage.org/');
+  assert.equal(parsed.sources[1].uri, 'https://www.who.int/health-topics/disability');
+  assert.equal(parsed.searchQueries.length, 2);
+
+  const empty = extractGroundingMetadata({});
+  assert.equal(empty.sources.length, 0);
+  assert.equal(empty.searchQueries.length, 0);
 });
