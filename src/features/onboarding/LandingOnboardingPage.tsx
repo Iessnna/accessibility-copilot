@@ -16,7 +16,7 @@ import {
 import { SoundWaveIcon } from '../../components/SpeechStatusBar';
 import { useSettings } from '../../context/SettingsContext';
 import { useSpeechSynthesis } from '../../hooks/useSpeechSynthesis';
-import { normalizeAppLanguage, type AppUiLanguage } from '../../i18n/translations';
+import { getUiStrings, normalizeAppLanguage, type AppUiLanguage } from '../../i18n/translations';
 import {
   isSpeechRecognitionSupported,
   mapSpokenLanguageToBcp47,
@@ -36,6 +36,18 @@ const OPTION_ICONS = {
   dyslexia: BookOpen,
 } as const;
 
+function isShortStartupSelection(text: string): boolean {
+  const clean = text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[.,!?;:"“”'’]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /^(1|one|ek|एक|first|pehla|pehle|पहला|पहले|पहला विकल्प|option (1|one|first)|number (1|one)|2|two|do|दो|second|dusra|doosra|दूसरा|दूसरा विकल्प|option (2|two|second)|number (2|two)|3|three|teen|तीन|third|teesra|tisra|तीसरा|तीसरा विकल्प|option (3|three|third)|number (3|three))$/i.test(
+    clean
+  );
+}
+
 export default function LandingOnboardingPage() {
   const navigate = useNavigate();
   const { settings, updateSettings } = useSettings();
@@ -54,8 +66,19 @@ export default function LandingOnboardingPage() {
   const hasAutoGreetedRef = useRef(false);
   const isUnmountedRef = useRef(false);
   const isNavigatingRef = useRef(false);
+  const shouldKeepListeningRef = useRef(false);
+  const restartListeningTimerRef = useRef<number | null>(null);
+  const assistantSpeakingRef = useRef(false);
+  const startListeningRef = useRef<() => void>(() => {});
+  const speakStartupGreetingRef = useRef<() => void>(() => {});
+  const { speak, stop: stopSpeech } = speech;
 
   const stopMic = useCallback(() => {
+    shouldKeepListeningRef.current = false;
+    if (restartListeningTimerRef.current !== null) {
+      window.clearTimeout(restartListeningTimerRef.current);
+      restartListeningTimerRef.current = null;
+    }
     micRef.current?.abort();
     micRef.current = null;
     setIsListening(false);
@@ -66,7 +89,8 @@ export default function LandingOnboardingPage() {
       if (isNavigatingRef.current) return;
       isNavigatingRef.current = true;
       stopMic();
-      speech.stop();
+      stopSpeech();
+      assistantSpeakingRef.current = false;
 
       const confirmLine = option.confirmation[activeLang];
       setAssistantFeedback(confirmLine);
@@ -83,7 +107,7 @@ export default function LandingOnboardingPage() {
       });
 
       if (settings.voiceAssistantEnabled) {
-        void speech.speak(confirmLine, {
+        void speak(confirmLine, {
           language: settings.speechLanguage,
           id: `startup-confirm-${option.id}`,
         });
@@ -102,8 +126,9 @@ export default function LandingOnboardingPage() {
       navigate,
       settings.speechLanguage,
       settings.voiceAssistantEnabled,
-      speech,
+      speak,
       stopMic,
+      stopSpeech,
       updateSettings,
     ]
   );
@@ -122,16 +147,26 @@ export default function LandingOnboardingPage() {
 
       const clarifyMsg =
         activeLang === 'hindi'
-          ? 'स्पष्ट समझ नहीं आया। कृपया बोलें: पहला आसपास देखना है, दूसरा सुनने और बोलने में परेशानी है, या तीसरा लिखने और समझने में समस्या है।'
+          ? 'स्पष्ट समझ नहीं आया। कृपया बताएं कि आपको आसपास देखने, सुनने या बोलने, अथवा पढ़ने और लिखने में किस तरह की मदद चाहिए।'
           : activeLang === 'english'
             ? 'I could not match that option. Please say: see things around me, hearing or speaking help, or writing and understanding help.'
-            : 'Clear samajh nahi aaya. Kripya bolein: mujhe aas paas ki cheezein dekhni hain, sunne aur bolne mein pareshani hai, ya likhne aur samajhne mein problem hai.';
+            : 'Clear samajh nahi aaya. Kripya batayein ki aapko aas paas dekhne, sunne ya bolne, ya padhne aur likhne mein kis tarah ki help chahiye.';
 
       setAssistantFeedback(clarifyMsg);
       if (settings.voiceAssistantEnabled) {
-        void speech.speak(clarifyMsg, {
+        assistantSpeakingRef.current = true;
+        void speak(clarifyMsg, {
           language: settings.speechLanguage,
           id: 'startup-clarify',
+          onEnd: () => {
+            assistantSpeakingRef.current = false;
+            if (!micRef.current) startListeningRef.current();
+          },
+        }).then((started) => {
+          if (!started && !isUnmountedRef.current) {
+            assistantSpeakingRef.current = false;
+            if (!micRef.current) startListeningRef.current();
+          }
         });
       }
     },
@@ -140,7 +175,7 @@ export default function LandingOnboardingPage() {
       redirectToOption,
       settings.speechLanguage,
       settings.voiceAssistantEnabled,
-      speech,
+      speak,
     ]
   );
 
@@ -148,68 +183,105 @@ export default function LandingOnboardingPage() {
     if (!micSupported || isNavigatingRef.current || isUnmountedRef.current) {
       return;
     }
-    stopMic();
-    speech.stop();
+    micRef.current?.abort();
+    micRef.current = null;
+    shouldKeepListeningRef.current = true;
     setAssistantFeedback('');
 
     const session = startSpeechRecognition({
       lang: mapSpokenLanguageToBcp47(settings.speechLanguage),
+      continuous: true,
       onInterim: (interim) => {
         if (!isUnmountedRef.current) setHeardText(interim);
       },
       onFinal: (finalTranscript) => {
         if (isUnmountedRef.current) return;
-        setIsListening(false);
+        if (
+          assistantSpeakingRef.current &&
+          !isShortStartupSelection(finalTranscript)
+        ) {
+          return;
+        }
         handleUserReply(finalTranscript);
       },
-      onError: () => {
-        if (!isUnmountedRef.current) setIsListening(false);
+      onError: (message) => {
+        if (isUnmountedRef.current) return;
+        if (/permission was denied|not supported/i.test(message)) {
+          shouldKeepListeningRef.current = false;
+          setAssistantFeedback(message);
+        }
       },
       onEnd: () => {
-        if (!isUnmountedRef.current) setIsListening(false);
+        if (isUnmountedRef.current) return;
+        setIsListening(false);
+        if (shouldKeepListeningRef.current && !isNavigatingRef.current) {
+          restartListeningTimerRef.current = window.setTimeout(() => {
+            restartListeningTimerRef.current = null;
+            startListeningRef.current();
+          }, 250);
+        }
       },
     });
 
     if (session) {
       micRef.current = session;
       setIsListening(true);
+    } else {
+      shouldKeepListeningRef.current = false;
+      setIsListening(false);
     }
-  }, [handleUserReply, micSupported, settings.speechLanguage, speech, stopMic]);
+  }, [
+    handleUserReply,
+    micSupported,
+    settings.speechLanguage,
+  ]);
+
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
 
   const speakStartupGreeting = useCallback(async () => {
     if (isNavigatingRef.current || isUnmountedRef.current) return;
-    stopMic();
+    stopSpeech();
+    if (!shouldKeepListeningRef.current) {
+      startListeningRef.current();
+    }
     setAssistantFeedback('');
     setNeedsGestureUnlock(false);
 
     const promptText = STARTUP_VOICE_PROMPT[activeLang];
-    const ok = await speech.speak(promptText, {
+    assistantSpeakingRef.current = true;
+    const ok = await speak(promptText, {
       language: settings.speechLanguage,
       id: 'startup-voice-greeting',
       onEnd: () => {
+        assistantSpeakingRef.current = false;
         if (
           !isUnmountedRef.current &&
           !isNavigatingRef.current &&
-          settings.voiceAssistantEnabled &&
-          micSupported
+          !micRef.current
         ) {
-          startListening();
+          startListeningRef.current();
         }
       },
     });
 
     if (!ok && !isUnmountedRef.current) {
+      assistantSpeakingRef.current = false;
       setNeedsGestureUnlock(true);
     }
   }, [
     activeLang,
-    micSupported,
     settings.speechLanguage,
-    settings.voiceAssistantEnabled,
-    speech,
-    startListening,
-    stopMic,
+    speak,
+    stopSpeech,
   ]);
+
+  useEffect(() => {
+    speakStartupGreetingRef.current = () => {
+      void speakStartupGreeting();
+    };
+  }, [speakStartupGreeting]);
 
   // Automatically greet and listen as soon as the website opens when Voice Assistant is enabled
   useEffect(() => {
@@ -217,6 +289,7 @@ export default function LandingOnboardingPage() {
     isNavigatingRef.current = false;
 
     if (!settings.voiceAssistantEnabled) {
+      hasAutoGreetedRef.current = false;
       stopMic();
       return;
     }
@@ -224,16 +297,17 @@ export default function LandingOnboardingPage() {
     if (hasAutoGreetedRef.current) return;
     hasAutoGreetedRef.current = true;
 
+    if (micSupported) startListeningRef.current();
     const timer = window.setTimeout(() => {
       if (!isUnmountedRef.current && settings.voiceAssistantEnabled) {
-        void speakStartupGreeting();
+        speakStartupGreetingRef.current();
       }
     }, 350);
 
     return () => {
       window.clearTimeout(timer);
     };
-  }, [settings.voiceAssistantEnabled, speakStartupGreeting, stopMic]);
+  }, [micSupported, settings.voiceAssistantEnabled, stopMic]);
 
   // If browser autoplay blocked initial audio before first tap, resume smoothly on first interaction
   useEffect(() => {
@@ -253,6 +327,10 @@ export default function LandingOnboardingPage() {
   useEffect(() => {
     return () => {
       isUnmountedRef.current = true;
+      shouldKeepListeningRef.current = false;
+      if (restartListeningTimerRef.current !== null) {
+        window.clearTimeout(restartListeningTimerRef.current);
+      }
       micRef.current?.abort();
     };
   }, []);
@@ -336,8 +414,29 @@ export default function LandingOnboardingPage() {
         ? 'Or type your answer (e.g. I want to see things around me)...'
         : 'Ya yahan likhein (jaise: mujhe aas paas ki chize dekhni hai)...';
 
+  const landing = getUiStrings(activeLang).landing;
+
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-8">
+        <section className="surface-card grid items-center gap-5 overflow-hidden rounded-2xl p-5 sm:grid-cols-[minmax(0,1fr)_minmax(240px,0.8fr)] sm:p-7">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#168C24]">
+              Accessibility Copilot
+            </p>
+            <h1 className="mt-2 font-display text-2xl font-extrabold text-[#24262B] sm:text-3xl">
+              {landing.heroTitle}
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-[#777D87]">
+              {landing.heroSubtitle}
+            </p>
+          </div>
+          <img
+            src="/images/accessibility-hero.png"
+            alt=""
+            className="mx-auto max-h-56 w-full max-w-sm object-contain"
+          />
+        </section>
+
       {/* Live Voice Assistant Card — Speaks & Displays the 3 Core Questions */}
       <section
         data-testid="voice-assistant-card"

@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import {
   captureSampledFrame,
-  computeMotionDelta,
   detectPlaceholderVideoFeed,
   getNextCameraDeviceId,
   requestCameraStream,
@@ -41,8 +40,7 @@ interface CameraSignPanelProps {
 }
 
 const SAMPLE_INTERVAL_MS = 520;
-const MAX_BUFFER_FRAMES = 6;
-const MIN_MOTION_DELTA = 3.2;
+const MAX_BUFFER_FRAMES = 8;
 
 export default function CameraSignPanel({
   signLanguage,
@@ -57,7 +55,6 @@ export default function CameraSignPanel({
   const streamRef = useRef<MediaStream | null>(null);
   const sampleTimerRef = useRef<number | null>(null);
   const framesBufferRef = useRef<string[]>([]);
-  const lastLumaRef = useRef<Uint8Array | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const autoFallbackTriedRef = useRef(false);
@@ -90,7 +87,6 @@ export default function CameraSignPanel({
       videoRef.current.srcObject = null;
     }
     framesBufferRef.current = [];
-    lastLumaRef.current = null;
     setSampledCount(0);
     setActiveCameraLabel('');
     setIsVirtualCamera(false);
@@ -200,7 +196,6 @@ export default function CameraSignPanel({
         setCameraState(streamRef.current ? 'preview' : 'off');
       } finally {
         framesBufferRef.current = [];
-        lastLumaRef.current = null;
         setSampledCount(0);
       }
     },
@@ -246,7 +241,6 @@ export default function CameraSignPanel({
     }
 
     framesBufferRef.current = [];
-    lastLumaRef.current = null;
     setSampledCount(0);
 
     const captureTick = () => {
@@ -258,12 +252,8 @@ export default function CameraSignPanel({
       const captured = captureSampledFrame(video, captureCanvasRef.current);
       if (!captured) return;
 
-      const delta = computeMotionDelta(lastLumaRef.current, captured.lumaSample);
-      if (framesBufferRef.current.length === 0 || delta >= MIN_MOTION_DELTA) {
-        framesBufferRef.current.push(captured.dataUrl);
-        lastLumaRef.current = captured.lumaSample;
-        setSampledCount(framesBufferRef.current.length);
-      }
+      framesBufferRef.current.push(captured.dataUrl);
+      setSampledCount(framesBufferRef.current.length);
 
       if (framesBufferRef.current.length >= MAX_BUFFER_FRAMES) {
         const snapshot = [...framesBufferRef.current];

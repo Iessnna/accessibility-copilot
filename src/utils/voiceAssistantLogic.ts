@@ -18,14 +18,17 @@ export const STARTUP_ASSISTANT_OPTIONS: StartupAssistantOption[] = [
     number: 1,
     route: '/vision',
     title: {
-      hinglish: 'Aas-Paas Ki Cheezein Dekhni Hain',
-      hindi: 'आसपास की चीज़ें देखनी हैं',
-      english: 'See Things Around Me',
+      hinglish: 'Blind ya Low Vision ke liye Aas-Paas ki Jaankari',
+      hindi: 'दृष्टिबाधित या कम दृष्टि वालों के लिए आसपास की जानकारी',
+      english: 'Blind or Low-Vision Assistance',
     },
     question: {
-      hinglish: 'Kya aapko apne aas-paas ki cheezein dekhni hain?',
-      hindi: 'क्या आपको अपने आसपास की चीज़ें देखनी हैं?',
-      english: 'Do you want to see and understand things around you?',
+      hinglish:
+        'Kya aap blind hain ya aapko kam dikhai deta hai, aur aas-paas ki cheezein samajhne mein madad chahiye?',
+      hindi:
+        'क्या आप दृष्टिबाधित हैं या आपको कम दिखाई देता है, और आसपास की चीज़ें समझने में मदद चाहिए?',
+      english:
+        'Are you blind or do you have low vision and need help understanding what is around you?',
     },
     actionLabel: {
       hinglish: 'Vision Camera Kholein',
@@ -43,14 +46,14 @@ export const STARTUP_ASSISTANT_OPTIONS: StartupAssistantOption[] = [
     number: 2,
     route: '/two-way',
     title: {
-      hinglish: 'Sunne aur Bolne Mein Pareshani Hai',
-      hindi: 'सुनने और बोलने में परेशानी है',
-      english: 'Hearing or Speaking Difficulty',
+      hinglish: 'Sunne ya Bolne mein Madad',
+      hindi: 'सुनने या बोलने में सहायता',
+      english: 'Hearing or Speaking Support',
     },
     question: {
-      hinglish: 'Kya aapko sunne aur bolne mein pareshani hai?',
-      hindi: 'क्या आपको सुनने और बोलने में परेशानी है?',
-      english: 'Do you have difficulty hearing or speaking?',
+      hinglish: 'Kya aapko sunne mein dikkat hai ya bolne mein madad chahiye?',
+      hindi: 'क्या आपको सुनने में कठिनाई है या बोलने में मदद चाहिए?',
+      english: 'Do you have difficulty hearing or need help communicating by speech?',
     },
     actionLabel: {
       hinglish: 'Two-Way Sign & Voice Kholein',
@@ -68,14 +71,17 @@ export const STARTUP_ASSISTANT_OPTIONS: StartupAssistantOption[] = [
     number: 3,
     route: '/reading',
     title: {
-      hinglish: 'Likhne aur Samajhne Mein Problem Hai',
-      hindi: 'लिखने और समझने में समस्या है',
-      english: 'Writing or Understanding Difficulty',
+      hinglish: 'Dyslexia aur Padhne-Samajhne mein Madad',
+      hindi: 'डिस्लेक्सिया और पढ़ने-समझने में सहायता',
+      english: 'Dyslexia and Reading Support',
     },
     question: {
-      hinglish: 'Kya aapko likhne aur samajhne mein problem aati hai?',
-      hindi: 'क्या आपको लिखने और समझने में समस्या आती है?',
-      english: 'Do you have difficulty writing, reading, or understanding text?',
+      hinglish:
+        'Kya dyslexia ki wajah se padhne, likhne ya samajhne mein dikkat hoti hai?',
+      hindi:
+        'क्या डिस्लेक्सिया के कारण पढ़ने, लिखने या समझने में कठिनाई होती है?',
+      english:
+        'Do you have dyslexia or need help reading, writing, or understanding text?',
     },
     actionLabel: {
       hinglish: 'Reading & Dyslexia Support Kholein',
@@ -92,11 +98,11 @@ export const STARTUP_ASSISTANT_OPTIONS: StartupAssistantOption[] = [
 
 export const STARTUP_VOICE_PROMPT: Record<SpokenLanguage, string> = {
   hinglish:
-    'Namaste! Accessibility Copilot mein aapka swagat hai. Aapko kis type ki help chahiye? Pehla, kya aapko apne aas-paas ki cheezein dekhni hain? Dusra, kya aapko sunne aur bolne mein pareshani hai? Tisra, kya aapko likhne aur samajhne mein problem aati hai? Kripya apna jawab bolein ya neeche se option chunein.',
+    'Namaste! Accessibility Copilot mein aapka swagat hai. Agar aap blind hain ya aapko kam dikhai deta hai aur aas-paas ki cheezein samajhne mein madad chahiye, toh Vision support aapki madad karega. Agar aapko sunne mein dikkat hai ya bolne mein madad chahiye, toh communication support available hai. Agar dyslexia ki wajah se padhne, likhne ya samajhne mein dikkat hoti hai, toh Reading support madad karega. Aap apni zarurat bolkar bata sakte hain ya neeche diye gaye options mein se chun sakte hain.',
   hindi:
-    'नमस्ते! एक्सेसिबिलिटी कोपायलट में आपका स्वागत है। आपको किस प्रकार की मदद चाहिए? पहला, क्या आपको अपने आसपास की चीज़ें देखनी हैं? दूसरा, क्या आपको सुनने और बोलने में परेशानी है? तीसरा, क्या आपको लिखने और समझने में समस्या आती है? कृपया अपना जवाब बोलें या नीचे से विकल्प चुनें।',
+    'नमस्ते! एक्सेसिबिलिटी कोपायलट में आपका स्वागत है। अगर आप दृष्टिबाधित हैं या आपको कम दिखाई देता है और आसपास की चीज़ें समझने में मदद चाहिए, तो विज़न सहायता आपके काम आएगी। अगर आपको सुनने में कठिनाई है या बोलने में मदद चाहिए, तो संवाद सहायता उपलब्ध है। अगर डिस्लेक्सिया के कारण पढ़ने, लिखने या समझने में कठिनाई होती है, तो पठन सहायता आपके काम आएगी। आप बोलकर अपनी ज़रूरत बता सकते हैं या नीचे दिए गए विकल्पों में से चुन सकते हैं।',
   english:
-    'Hello! Welcome to Accessibility Copilot. What kind of help do you need? First, do you want to see things around you? Second, do you have difficulty hearing or speaking? Third, do you have difficulty writing or understanding text? Please speak your answer or select an option below.',
+    'Hello! Welcome to Accessibility Copilot. Vision support can help if you are blind or have low vision and want to understand what is around you. Communication support can help if you have difficulty hearing or need help with speech. Reading support can help if you have dyslexia or difficulty reading, writing, or understanding text. You can speak your need or choose from the options shown below.',
 };
 
 export const VISION_ENTRY_PROMPTS = {
@@ -282,7 +288,12 @@ export function matchVisionVoiceCommand(
   language: SpokenLanguage
 ): SimpleVisionVoiceIntent {
   const clean = utterance.trim();
-  const lower = clean.toLowerCase();
+  const lower = clean
+    .normalize('NFKC')
+    .replace(/[.,!?;:"“”'’]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
 
   if (
     /\b(stop|ruk|ruko|band|chup|silence|quiet)\b/i.test(lower) ||
@@ -303,14 +314,12 @@ export function matchVisionVoiceCommand(
 
   // Generic scan commands -> full surroundings scan
   const isGenericScan =
-    /^(scan|scan karo|scan karein|scan now|describe|aas paas kya hai|mere saamne kya hai|saamne kya hai|kya hai|what is around me|what is in front of me|tell me what you see|dekho|batao)$/i.test(
+    /^(please )?(scan|scan karo|scan karein|scan now|scan surroundings|scan the surroundings|describe|aas paas kya hai|mere saamne kya hai|saamne kya hai|ye kya hai|yeh kya hai|kya hai|what is around me|what is in front of me|what s in front of me|what is this|what s this|what is that|what s that|what am i looking at|what do you see|tell me what you see|dekho|batao)$/i.test(
       lower
     ) ||
-    lower === 'स्कैन' ||
-    lower === 'स्कैन करो' ||
-    lower === 'स्कैन करें' ||
-    lower === 'मेरे सामने क्या है' ||
-    lower === 'आसपास क्या है';
+    /^(स्कैन|स्कैन करो|स्कैन करें|मेरे सामने क्या है|सामने क्या है|आसपास क्या है|ये क्या है|यह क्या है|ये क्या चीज़ है|यह क्या चीज़ है)$/.test(
+      lower
+    );
 
   if (isGenericScan || (!clean && true)) {
     const defaultLabel: Record<SpokenLanguage, string> = {

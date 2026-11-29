@@ -90,11 +90,25 @@ export default function VisionAssistantPage() {
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const micRef = useRef<SpeechSessionHandle | null>(null);
+  const shouldKeepListeningRef = useRef(false);
+  const micSessionIdRef = useRef(0);
+  const restartListeningTimerRef = useRef<number | null>(null);
+  const assistantSpeakingRef = useRef(false);
+  const ignoreSpeechUntilRef = useRef(0);
+  const cameraActiveRef = useRef(false);
+  const uploadedPreviewRef = useRef<string | null>(null);
+  const resumeVoiceAssistantRef = useRef<() => void>(() => {});
   const isUnmountedRef = useRef(false);
   const hasSpokenEntryRef = useRef(false);
   const scanInFlightRef = useRef(false);
 
   const stopMic = useCallback(() => {
+    shouldKeepListeningRef.current = false;
+    micSessionIdRef.current += 1;
+    if (restartListeningTimerRef.current !== null) {
+      window.clearTimeout(restartListeningTimerRef.current);
+      restartListeningTimerRef.current = null;
+    }
     micRef.current?.abort();
     micRef.current = null;
     setIsListening(false);
@@ -103,6 +117,7 @@ export default function VisionAssistantPage() {
   const stopCamera = useCallback(() => {
     stopCameraStream(streamRef.current);
     streamRef.current = null;
+    cameraActiveRef.current = false;
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
@@ -116,7 +131,7 @@ export default function VisionAssistantPage() {
   } => {
     const canvas = captureCanvasRef.current;
 
-    if (cameraActive && videoRef.current && videoRef.current.videoWidth > 0 && canvas) {
+    if (cameraActiveRef.current && videoRef.current && videoRef.current.videoWidth > 0 && canvas) {
       const sampled = captureSampledFrame(videoRef.current, canvas, 1024, 0.9);
       const { isLowLight } = estimateFrameBrightness(videoRef.current);
       return {
@@ -126,20 +141,54 @@ export default function VisionAssistantPage() {
       };
     }
 
-    if (uploadedPreview) {
+    if (uploadedPreviewRef.current) {
       let isLowLight = false;
       if (uploadedImgRef.current) {
         isLowLight = estimateFrameBrightness(uploadedImgRef.current).isLowLight;
       }
       return {
-        dataUrl: uploadedPreview,
+        dataUrl: uploadedPreviewRef.current,
         isLowLight,
         sourceEl: uploadedImgRef.current,
       };
     }
 
     return { dataUrl: null, isLowLight: false, sourceEl: null };
-  }, [cameraActive, uploadedPreview]);
+  }, []);
+
+  const resumeVoiceAssistant = useCallback(() => {
+    if (!settings.voiceAssistantEnabled || !micSupported) return;
+    if (micRef.current || !shouldKeepListeningRef.current) return;
+    window.setTimeout(() => {
+      if (!isUnmountedRef.current && !micRef.current && shouldKeepListeningRef.current) {
+        resumeVoiceAssistantRef.current();
+      }
+    }, 250);
+  }, [micSupported, settings.voiceAssistantEnabled]);
+
+  const speakAndResume = useCallback(
+    (text: string, id: string) => {
+      assistantSpeakingRef.current = true;
+      void speech
+        .speak(text, {
+          language: settings.speechLanguage,
+          id,
+          onEnd: () => {
+            assistantSpeakingRef.current = false;
+            ignoreSpeechUntilRef.current = Date.now() + 500;
+            resumeVoiceAssistant();
+          },
+        })
+        .then((started) => {
+          if (!started) {
+            assistantSpeakingRef.current = false;
+            ignoreSpeechUntilRef.current = Date.now() + 500;
+            resumeVoiceAssistant();
+          }
+        });
+    },
+    [resumeVoiceAssistant, settings.speechLanguage, speech]
+  );
 
   const performScan = useCallback(
     async (customQuestion?: string) => {
@@ -155,17 +204,16 @@ export default function VisionAssistantPage() {
               : 'Camera ya photo ready nahi hai. Kripya camera chalu karein ya photo upload karein.';
         setScanError(noImgMsg);
         if (settings.voiceAssistantEnabled || settings.autoSpeak) {
-          void speech.speak(noImgMsg, {
-            language: settings.speechLanguage,
-            id: 'vision-no-frame',
-          });
+          speakAndResume(noImgMsg, 'vision-no-frame');
+        } else {
+          resumeVoiceAssistant();
         }
         return;
       }
 
       scanInFlightRef.current = true;
-      stopMic();
       speech.stop();
+      assistantSpeakingRef.current = false;
       setScanError(null);
       setIsScanning(true);
 
@@ -187,9 +235,19 @@ export default function VisionAssistantPage() {
             : 'Scan ho raha hai, kripya camera seedha rakhein.';
 
       if (settings.voiceAssistantEnabled || settings.autoSpeak) {
+        assistantSpeakingRef.current = true;
         void speech.speak(scanningVoiceNote, {
           language: settings.speechLanguage,
           id: 'vision-scanning-status',
+          onEnd: () => {
+            assistantSpeakingRef.current = false;
+            ignoreSpeechUntilRef.current = Date.now() + 500;
+          },
+        }).then((started) => {
+          if (!started) {
+            assistantSpeakingRef.current = false;
+            ignoreSpeechUntilRef.current = Date.now() + 500;
+          }
         });
       }
 
@@ -260,10 +318,7 @@ export default function VisionAssistantPage() {
           });
           setQuestionText('');
           if (settings.voiceAssistantEnabled || settings.autoSpeak) {
-            void speech.speak(spokenReport, {
-              language: settings.speechLanguage,
-              id: 'vision-scan-result',
-            });
+            speakAndResume(spokenReport, 'vision-scan-result');
           }
         }
       } catch (err) {
@@ -284,10 +339,7 @@ export default function VisionAssistantPage() {
               safetyAlerts: localAlerts,
             });
             if (settings.voiceAssistantEnabled || settings.autoSpeak) {
-              void speech.speak(spokenReport, {
-                language: settings.speechLanguage,
-                id: 'vision-scan-fallback',
-              });
+              speakAndResume(spokenReport, 'vision-scan-fallback');
             }
           }
         } else if (!isUnmountedRef.current) {
@@ -301,10 +353,9 @@ export default function VisionAssistantPage() {
                   : 'Scan karne mein problem aayi. Kripya dobara try karein.';
           setScanError(fallbackErr);
           if (settings.voiceAssistantEnabled || settings.autoSpeak) {
-            void speech.speak(fallbackErr, {
-              language: settings.speechLanguage,
-              id: 'vision-scan-error',
-            });
+            speakAndResume(fallbackErr, 'vision-scan-error');
+          } else {
+            resumeVoiceAssistant();
           }
         }
       } finally {
@@ -322,37 +373,52 @@ export default function VisionAssistantPage() {
       settings.autoSpeak,
       settings.speechLanguage,
       settings.voiceAssistantEnabled,
+      resumeVoiceAssistant,
+      speakAndResume,
       speech,
-      stopMic,
     ]
   );
 
   const startVoiceListen = useCallback(() => {
-    if (!micSupported || isUnmountedRef.current || scanInFlightRef.current) return;
-    stopMic();
-    speech.stop();
+    if (!micSupported || isUnmountedRef.current) return;
+    if (restartListeningTimerRef.current !== null) {
+      window.clearTimeout(restartListeningTimerRef.current);
+      restartListeningTimerRef.current = null;
+    }
+    micSessionIdRef.current += 1;
+    const sessionId = micSessionIdRef.current;
+    micRef.current?.abort();
+    micRef.current = null;
+    shouldKeepListeningRef.current = true;
     setScanError(null);
 
     const session = startSpeechRecognition({
       lang: mapSpokenLanguageToBcp47(settings.speechLanguage),
+      continuous: true,
       onInterim: (interim) => {
-        if (!isUnmountedRef.current) setQuestionText(interim);
+        if (!isUnmountedRef.current && !scanInFlightRef.current && !assistantSpeakingRef.current) {
+          setQuestionText(interim);
+        }
       },
       onFinal: (finalText) => {
-        if (isUnmountedRef.current) return;
-        setIsListening(false);
+        if (
+          isUnmountedRef.current ||
+          scanInFlightRef.current ||
+          assistantSpeakingRef.current ||
+          Date.now() < ignoreSpeechUntilRef.current
+        ) return;
         const intent = matchVisionVoiceCommand(finalText, activeLang);
 
         if (intent.type === 'stop') {
           speech.stop();
+          assistantSpeakingRef.current = false;
           return;
         }
         if (intent.type === 'repeat') {
           if (scanResult?.spokenReport) {
-            void speech.speak(scanResult.spokenReport, {
-              language: settings.speechLanguage,
-              id: 'vision-repeat',
-            });
+            speakAndResume(scanResult.spokenReport, 'vision-repeat');
+          } else {
+            resumeVoiceAssistant();
           }
           return;
         }
@@ -363,17 +429,32 @@ export default function VisionAssistantPage() {
         }
         void performScan('');
       },
-      onError: () => {
-        if (!isUnmountedRef.current) setIsListening(false);
+      onError: (message) => {
+        if (sessionId !== micSessionIdRef.current || isUnmountedRef.current) return;
+        if (/permission was denied|not supported/i.test(message)) {
+          shouldKeepListeningRef.current = false;
+          setCameraError(message);
+        }
       },
       onEnd: () => {
-        if (!isUnmountedRef.current) setIsListening(false);
+        if (sessionId !== micSessionIdRef.current || isUnmountedRef.current) return;
+        micRef.current = null;
+        setIsListening(false);
+        if (shouldKeepListeningRef.current && restartListeningTimerRef.current === null) {
+          restartListeningTimerRef.current = window.setTimeout(() => {
+            restartListeningTimerRef.current = null;
+            resumeVoiceAssistantRef.current();
+          }, 300);
+        }
       },
     });
 
     if (session) {
       micRef.current = session;
       setIsListening(true);
+    } else {
+      shouldKeepListeningRef.current = false;
+      setIsListening(false);
     }
   }, [
     activeLang,
@@ -381,9 +462,13 @@ export default function VisionAssistantPage() {
     performScan,
     scanResult,
     settings.speechLanguage,
+    speakAndResume,
     speech,
-    stopMic,
   ]);
+
+  useEffect(() => {
+    resumeVoiceAssistantRef.current = startVoiceListen;
+  }, [startVoiceListen]);
 
   const startCamera = useCallback(
     async (mode: CameraFacingMode = 'environment', preferredDeviceId?: string) => {
@@ -403,6 +488,8 @@ export default function VisionAssistantPage() {
         setCameraDevices(res.devices);
         setActiveDeviceId(res.activeDeviceId);
         setUploadedPreview(null);
+        uploadedPreviewRef.current = null;
+        cameraActiveRef.current = true;
         setCameraActive(true);
         setCameraStarting(false);
 
@@ -412,6 +499,22 @@ export default function VisionAssistantPage() {
             await videoRef.current.play();
           } catch {
             // Browser autoplay handled on video ready
+          }
+          if (videoRef.current.videoWidth === 0) {
+            await new Promise<void>((resolve) => {
+              const video = videoRef.current;
+              if (!video) {
+                resolve();
+                return;
+              }
+              const finish = () => {
+                window.clearTimeout(timeout);
+                video.removeEventListener('loadeddata', finish);
+                resolve();
+              };
+              const timeout = window.setTimeout(finish, 2000);
+              video.addEventListener('loadeddata', finish, { once: true });
+            });
           }
         }
 
@@ -431,9 +534,18 @@ export default function VisionAssistantPage() {
                 micSupported &&
                 !scanInFlightRef.current
               ) {
-                startVoiceListen();
+                resumeVoiceAssistantRef.current();
               }
             },
+          }).then((started) => {
+            if (
+              !started &&
+              !isUnmountedRef.current &&
+              settings.voiceAssistantEnabled &&
+              micSupported
+            ) {
+              resumeVoiceAssistantRef.current();
+            }
           });
         }
       } catch (err) {
@@ -447,6 +559,7 @@ export default function VisionAssistantPage() {
                 ? 'Could not access the camera. You can upload a photo to scan.'
                 : 'Camera access nahi mila. Aap photo upload karke scan kar sakte hain.';
         setCameraError(msg);
+        cameraActiveRef.current = false;
         setCameraActive(false);
         setCameraStarting(false);
 
@@ -465,7 +578,6 @@ export default function VisionAssistantPage() {
       settings.speechLanguage,
       settings.voiceAssistantEnabled,
       speech,
-      startVoiceListen,
       stopCamera,
     ]
   );
@@ -528,6 +640,7 @@ export default function VisionAssistantPage() {
         setCameraError(null);
         setScanError(null);
         setUploadedPreview(reader.result);
+        uploadedPreviewRef.current = reader.result;
       }
     };
     reader.readAsDataURL(file);

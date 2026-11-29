@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Mic, MicOff, Settings } from 'lucide-react';
 import { useSettings } from '../context/SettingsContext';
@@ -19,53 +19,56 @@ import { matchStartupVoiceOption } from '../utils/voiceAssistantLogic';
  */
 export default function LiveVoiceAssistantBar() {
   const { settings } = useSettings();
-  const speech = useSpeechSynthesis();
+  const { speak, stop } = useSpeechSynthesis();
   const location = useLocation();
   const navigate = useNavigate();
 
   const [isListening, setIsListening] = useState(false);
   const [heardText, setHeardText] = useState('');
   const micRef = useRef<SpeechSessionHandle | null>(null);
+  const shouldKeepListeningRef = useRef(false);
+  const restartListeningTimerRef = useRef<number | null>(null);
+  const startListeningRef = useRef<() => void>(() => {});
 
   const activeLang = normalizeAppLanguage(settings.appLanguage);
   const micSupported = isSpeechRecognitionSupported();
-  const isDedicatedVoicePage =
-    location.pathname === '/' || location.pathname === '/vision';
+  const shouldHideGlobalAssistant =
+    location.pathname === '/' ||
+    location.pathname === '/vision' ||
+    location.pathname === '/two-way';
 
-  useEffect(() => {
-    return () => {
-      micRef.current?.abort();
-      micRef.current = null;
-    };
-  }, [location.pathname, settings.voiceAssistantEnabled]);
-
-  if (!settings.voiceAssistantEnabled || isDedicatedVoicePage) {
-    return null;
-  }
-
-  const handleToggleListen = () => {
-    if (!micSupported) return;
-    if (isListening) {
-      micRef.current?.stop();
-      setIsListening(false);
-      return;
+  const stopListening = useCallback(() => {
+    shouldKeepListeningRef.current = false;
+    if (restartListeningTimerRef.current !== null) {
+      window.clearTimeout(restartListeningTimerRef.current);
+      restartListeningTimerRef.current = null;
     }
+    micRef.current?.abort();
+    micRef.current = null;
+    setIsListening(false);
+  }, []);
 
-    speech.stop();
+  const startListening = useCallback(() => {
+    if (!micSupported || shouldHideGlobalAssistant || !settings.voiceAssistantEnabled) return;
+    micRef.current?.abort();
+    micRef.current = null;
+    shouldKeepListeningRef.current = true;
+    stop();
     setHeardText('');
     const session = startSpeechRecognition({
       lang: mapSpokenLanguageToBcp47(settings.speechLanguage),
+      continuous: true,
       onInterim: (text) => setHeardText(text),
       onFinal: (finalText) => {
         setHeardText(finalText);
-        setIsListening(false);
         const match = matchStartupVoiceOption(finalText);
         if (match) {
-          void speech.speak(match.confirmation[activeLang], {
+          stopListening();
+          void speak(match.confirmation[activeLang], {
             language: settings.speechLanguage,
             id: 'global-voice-route',
           });
-          navigate(match.route);
+          window.setTimeout(() => navigate(match.route), 350);
         } else {
           const retryMsg =
             activeLang === 'hindi'
@@ -73,22 +76,83 @@ export default function LiveVoiceAssistantBar() {
               : activeLang === 'english'
                 ? 'I did not catch that. Say see around me, hearing or speaking help, or reading help.'
                 : 'Samajh nahi aaya. Bolein: aas paas dekhna hai, sunne bolne mein pareshani hai, ya likhne samajhne mein problem hai.';
-          void speech.speak(retryMsg, {
+          stopListening();
+          void speak(retryMsg, {
             language: settings.speechLanguage,
             id: 'global-voice-retry',
+            onEnd: () => startListeningRef.current(),
+          }).then((started) => {
+            if (!started) startListeningRef.current();
           });
         }
       },
-      onError: () => setIsListening(false),
-      onEnd: () => setIsListening(false),
+      onError: (message) => {
+        if (/permission was denied|not supported/i.test(message)) {
+          shouldKeepListeningRef.current = false;
+          setHeardText(message);
+        }
+      },
+      onEnd: () => {
+        setIsListening(false);
+        if (shouldKeepListeningRef.current) {
+          restartListeningTimerRef.current = window.setTimeout(() => {
+            restartListeningTimerRef.current = null;
+            startListeningRef.current();
+          }, 250);
+        }
+      },
     });
 
     if (session) {
       micRef.current = session;
       setIsListening(true);
+    } else {
+      shouldKeepListeningRef.current = false;
+      setIsListening(false);
+    }
+  }, [
+    activeLang,
+    shouldHideGlobalAssistant,
+    micSupported,
+    navigate,
+    settings.speechLanguage,
+    settings.voiceAssistantEnabled,
+    speak,
+    stop,
+    stopListening,
+  ]);
+
+  useEffect(() => {
+    startListeningRef.current = startListening;
+  }, [startListening]);
+
+  useEffect(() => {
+    if (!settings.voiceAssistantEnabled || shouldHideGlobalAssistant || !micSupported) {
+      stopListening();
+      return;
+    }
+    startListening();
+    return stopListening;
+  }, [
+    shouldHideGlobalAssistant,
+    location.pathname,
+    micSupported,
+    settings.voiceAssistantEnabled,
+    startListening,
+    stopListening,
+  ]);
+
+  if (!settings.voiceAssistantEnabled || shouldHideGlobalAssistant) {
+    return null;
+  }
+
+  const handleToggleListen = () => {
+    if (isListening) {
+      stopListening();
+    } else {
+      startListening();
     }
   };
-
   const label =
     activeLang === 'hindi'
       ? isListening

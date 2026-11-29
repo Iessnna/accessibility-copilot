@@ -810,6 +810,7 @@ export function buildSigningHumanoid(
     // Wrist & Sculpted 5-Finger Hand
     const wrist = new THREE.Group();
     wrist.position.set(0, -0.258, 0);
+    wrist.scale.setScalar(1.4);
     forearmTwist.add(wrist);
 
     // Sculpted palm (main body + inner palm pad for depth/readability)
