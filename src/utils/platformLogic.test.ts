@@ -41,6 +41,7 @@ import {
   matchStartupVoiceOption,
   matchVisionVoiceCommand,
   STARTUP_ASSISTANT_OPTIONS,
+  STARTUP_VOICE_PROMPT,
 } from './voiceAssistantLogic.ts';
 
 test('onboarding intent classifier understands Hinglish, Hindi, and English utterances', () => {
@@ -397,9 +398,34 @@ test('Startup voice assistant matches all 3 options cleanly in Hinglish, Hindi, 
   assert.equal(matchStartupVoiceOption('kal ka mausam kaisa rahega'), null);
 });
 
+test('Startup voice greeting names all three assistance categories without speaking ordinal triggers', () => {
+  assert.match(STARTUP_VOICE_PROMPT.hinglish, /blind|low vision/i);
+  assert.match(STARTUP_VOICE_PROMPT.hinglish, /sunne|bolne/i);
+  assert.match(STARTUP_VOICE_PROMPT.hinglish, /dyslexia|padhne/i);
+  assert.doesNotMatch(STARTUP_VOICE_PROMPT.hinglish, /\b(pehla|dusra|teesra|teen)\b/i);
+
+  assert.match(STARTUP_VOICE_PROMPT.hindi, /दृष्टिबाधित|कम दिखाई/);
+  assert.match(STARTUP_VOICE_PROMPT.hindi, /सुनने|बोलने/);
+  assert.match(STARTUP_VOICE_PROMPT.hindi, /डिस्लेक्सिया|पढ़ने/);
+  assert.doesNotMatch(STARTUP_VOICE_PROMPT.hindi, /पहला|दूसरा|तीसरा/);
+
+  assert.match(STARTUP_VOICE_PROMPT.english, /blind|low vision/i);
+  assert.match(STARTUP_VOICE_PROMPT.english, /hearing|speech/i);
+  assert.match(STARTUP_VOICE_PROMPT.english, /dyslexia|reading/i);
+  assert.doesNotMatch(STARTUP_VOICE_PROMPT.english, /\b(one|two|three|first|second|third)\b/i);
+});
+
 test('Vision voice command matcher and spoken report echo user request cleanly without emojis', () => {
   assert.equal(matchVisionVoiceCommand('scan karo', 'hinglish').type, 'scan');
+  assert.equal(matchVisionVoiceCommand('Scan.', 'english').type, 'scan');
+  assert.equal(matchVisionVoiceCommand('Please scan now!', 'english').type, 'scan');
+  assert.equal(matchVisionVoiceCommand('mere saamne kya hai', 'hinglish').type, 'scan');
+  assert.equal(matchVisionVoiceCommand('ye kya hai', 'hinglish').type, 'scan');
+  assert.equal(matchVisionVoiceCommand('what is this?', 'english').type, 'scan');
+  assert.equal(matchVisionVoiceCommand("what's in front of me", 'english').type, 'scan');
   assert.equal(matchVisionVoiceCommand('स्कैन करो', 'hindi').type, 'scan');
+  assert.equal(matchVisionVoiceCommand('ये क्या है', 'hindi').type, 'scan');
+  assert.equal(matchVisionVoiceCommand('मेरे सामने क्या है', 'hindi').type, 'scan');
   assert.equal(matchVisionVoiceCommand('dobara batao', 'hinglish').type, 'repeat');
   assert.equal(matchVisionVoiceCommand('ruk jao', 'hinglish').type, 'stop');
 

@@ -972,7 +972,9 @@ async function startServer() {
 
       const promptLines = [
         `Analyze this chronological sequence of ${parsedFrames.length} video frame(s) captured from a Deaf signer performing ${signLanguage}.`,
-        'Inspect handshape, individual finger positions, palm orientation, hand trajectory across frames, location relative to face/torso, and facial expression / head movement.',
+        'Read the frames in order as one temporal signing sequence. Inspect each visible hand independently: handshape, individual finger positions, palm orientation, movement/trajectory, and location relative to the face and torso.',
+        'Distinguish intentional signs in the selected sign language from ordinary gestures. Use facial expression and head/body movement as non-manual grammar cues, not as a substitute for clear hand evidence.',
+        'Translate only the meaning supported by the observed signs. Do not fill missing frames, infer a likely phrase from conversation context, or convert an ambiguous pose into a complete sentence.',
         recentContext.length > 0
           ? `Recent conversation context (for disambiguation only, do NOT hallucinate from it): ${recentContext.join(' | ')}`
           : '',
@@ -987,7 +989,7 @@ async function startServer() {
           parts: [...imageParts, { text: promptLines.join('\n') }],
         },
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.OBJECT,
